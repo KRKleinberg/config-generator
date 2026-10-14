@@ -3004,7 +3004,7 @@
       const OUTPUT_CRLF = true; // Windows line endings in saved config and template files
       const COPY_TRAILING_NEWLINE = true; // copied text ends with a newline so the last line executes
       // Files and naming
-      const FILENAME_VAR = "HOSTNAME"; // form variable (any casing) that names saved files
+      const FILENAME_VAR = "HOSTNAME"; // form variable (any casing) that names saved files and the tab
       const TEMPLATE_EXTENSIONS = ".config,.txt,.cfg,.tpl,.conf,.template"; // template picker filter
       const SAVE_TEMPLATE_HEADER = true; // prepend the syntax header when saving a template
       // Variables
@@ -5324,11 +5324,20 @@
         return templateBasename().replace(/\.template$/i, "");
       }
 
-      function saveFileStem() {
+      function workspaceName() {
         const key = Object.keys(formValues).find(
           (k) => k.toLowerCase() === FILENAME_VAR.toLowerCase(),
         );
-        return (key && formValues[key]) || templateStem() || "config";
+        return (key && formValues[key]) || templateStem();
+      }
+
+      function saveFileStem() {
+        return workspaceName() || "config";
+      }
+
+      function updateTitle() {
+        const name = workspaceName();
+        document.title = (name ? `${name} | ` : "") + "Config Generator";
       }
 
       function setTemplateStatus(name) {
@@ -5437,6 +5446,7 @@
               );
             setVarsStatus(file.name, count);
             buildForm();
+            updateTitle();
             // Same auto-merge as template load, so load order doesn't matter.
             if (templateSource !== null) autoDetectVars({ quiet: true });
           } catch (err) {
@@ -5571,6 +5581,7 @@
         if (saved) {
           templateFileName = saved;
           setTemplateStatus(saved);
+          updateTitle();
         }
       }
 
@@ -6052,6 +6063,7 @@ category = General
             fastUpdatePreview(varName);
             // regex validity can flip while presence does not
             updateProgressBar();
+            updateTitle();
           }
         });
 
@@ -6256,6 +6268,7 @@ category = General
       }
 
       function render() {
+        updateTitle();
         if (templateSource === null) return;
         const container = document.getElementById("previewContainer");
         const sections = getNamedSections();
@@ -6991,6 +7004,7 @@ category = General
           setVarsStatus(varsFileName, Object.keys(varsFromFile).length);
         }
         updateProgressBar();
+        updateTitle();
         showToast("Template cleared");
       }
 
@@ -7006,6 +7020,7 @@ category = General
         document.getElementById("formFields").innerHTML = "";
         renderAutoDetectButtons();
         updateProgressBar();
+        updateTitle();
         autoDetectVars({ quiet: true });
         showToast("Variables cleared");
       }

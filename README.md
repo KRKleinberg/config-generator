@@ -36,7 +36,7 @@ Constants at the top of the script:
 | `OUTPUT_EXTENSION` | `".config"` | Extension for saved config and template files |
 | `OUTPUT_CRLF` | `true` | Windows line endings in saved config and template files |
 | `COPY_TRAILING_NEWLINE` | `true` | Copied text ends with a newline so the last line executes |
-| `FILENAME_VAR` | `"HOSTNAME"` | Form variable (any casing) that names saved files |
+| `FILENAME_VAR` | `"HOSTNAME"` | Form variable (any casing) that names saved files and the tab |
 | `TEMPLATE_EXTENSIONS` | `".config,.txt,..."` | Template picker filter |
 | `SAVE_TEMPLATE_HEADER` | `true` | Prepend the syntax header when saving a template |
 | `AUTO_DETECT_VARS` | `true` | Keep the form in sync with the template; off shows a lightning button to detect manually |
