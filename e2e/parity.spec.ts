@@ -5,10 +5,13 @@ import * as engine from '../src/engine/expression.ts';
 import { dialects, type DialectId } from '../src/engine/dialect.ts';
 import * as output from '../src/engine/output.ts';
 import * as syntax from '../src/engine/syntax.ts';
+import { renderConfig } from '../src/engine/render.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
 declare function exprReferencesVars(content: string): string[];
+declare function simplifyExpression(expr: string): string;
+declare function rawWithIssues(template: string): { raw: string };
 declare function processConditionals(template: string, values: Record<string, string>): string;
 declare function stripTemplateComments(text: string): string;
 declare function applyDialect(name: string): void;
@@ -24,6 +27,7 @@ declare const SECTION_RE: RegExp;
 declare const COMMENT_LINE_RE: RegExp;
 declare const BARE_COMMENT_RE: RegExp;
 declare const INLINE_COMMENT_RE: RegExp;
+declare const CLEAN_BADGE_RE: RegExp;
 declare const formValues: Record<string, string>;
 
 const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-generator.html')).href;
@@ -120,7 +124,8 @@ test('expressions evaluate exactly as in the legacy tool', async ({ page }) => {
 			Object.assign(formValues, input.values);
 			return input.expressions.map((content) => ({
 				...evaluateExpression(content),
-				vars: exprReferencesVars(content)
+				vars: exprReferencesVars(content),
+				simplified: simplifyExpression(content.trim())
 			}));
 		},
 		{ values, expressions }
@@ -129,7 +134,8 @@ test('expressions evaluate exactly as in the legacy tool', async ({ page }) => {
 	const map = new Map(Object.entries(values));
 	const actual = expressions.map((content) => ({
 		...engine.evaluateExpression(content, map),
-		vars: engine.expressionVariables(content)
+		vars: engine.expressionVariables(content),
+		simplified: engine.simplifyExpression(content)
 	}));
 
 	expect(actual).toEqual(expected);
@@ -177,7 +183,8 @@ test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) =
 					String(SECTION_RE),
 					String(COMMENT_LINE_RE),
 					String(BARE_COMMENT_RE),
-					String(INLINE_COMMENT_RE)
+					String(INLINE_COMMENT_RE),
+					String(CLEAN_BADGE_RE)
 				];
 			}),
 		setups
@@ -197,7 +204,8 @@ test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) =
 			String(compiled.section),
 			String(compiled.commentLine),
 			String(compiled.bareComment),
-			String(compiled.inlineComment)
+			String(compiled.inlineComment),
+			String(compiled.badge)
 		];
 	});
 
@@ -267,6 +275,60 @@ test('output lines are cleaned exactly as in the legacy tool', async ({ page }) 
 			output.cleanOutputLines(compiled, text),
 			output.cleanFormatting(compiled, text)
 		]);
+	});
+
+	expect(actual).toEqual(expected);
+});
+
+const renderValues: Record<string, string> = {
+	...values,
+	NOTE: '!NOTE: not a badge',
+	QUOTE: 'say "hi"',
+	DELIM: 'a^b',
+	TAG: 'TAG: x'
+};
+
+const renders = [
+	'hostname {{ HOST }} !NOTE: set first\n!TODO: check\ninterface Gi1 !PORT: 1, 2\n',
+	'  !TODO: whole line\n\n!A: one !B: two\nx !LOW: lower-case keyword stays? no\n',
+	'x !lower: kept\nP@ss!NOTE:1\ny !A:\nz !A:   \n',
+	'description {{ NOTE }}\nusername u secret {{ BANG }} !SEC: rotate\n',
+	'set "a !TAG: inside" b !TAG: outside\nset "a !TAG:" b\nset "x" "y !Q: z" w\n',
+	'description "{{ QUOTE }}" !A: b\n',
+	'banner motd ^ !OPEN: x\nAuthorized !NOT: stripped\n^ !CLOSE: y\nhostname h !H: z\n',
+	'banner login ^Hi !IN: x^ !OUT: y\nend\n',
+	'banner login ^say "hi^ !OUT: y" z\nend\n',
+	'banner exec ^\n{{ DELIM }}\n^\n',
+	'banner motd\nWelcome !KEEP: me\nEOF !END: x\n hostname y !Y: z\n',
+	'hostname {{ MISSING }}\nntp server {{ NTP | default("") }}\nlist {{ [C, EMPTY] | join(",") }}\nmany {{ [C, EMPTY, BLANK] }}\nbad {{ not a var }}\n',
+	'{% if A %}\nset !IF: on\n{% else %}\nset !IF: off\n{% endif %}\n{# !C: comment #}\n',
+	'!!! Section !S: x\nline {{ TAG }} !T: y\n',
+	'### Junos\nset system host-name {{ HOST }} #NOTE: x\n# comment\n#A: badge only\n',
+	'  indented {{ MIXED | trim }}  \n\n\n'
+];
+
+test('templates render exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => {
+			Object.assign(formValues, input.renderValues);
+			return input.setups.flatMap(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return input.renders.map((template) => rawWithIssues(template).raw);
+			});
+		},
+		{ setups, renders, renderValues }
+	);
+
+	const map = new Map(Object.entries(renderValues));
+	const actual = setups.flatMap(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return renders.map((template) => renderConfig(template, map, compiled));
 	});
 
 	expect(actual).toEqual(expected);
