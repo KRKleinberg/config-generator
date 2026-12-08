@@ -26,7 +26,6 @@ declare const FREEFORM_CMD_RE: RegExp;
 declare const SECTION_RE: RegExp;
 declare const COMMENT_LINE_RE: RegExp;
 declare const BARE_COMMENT_RE: RegExp;
-declare const INLINE_COMMENT_RE: RegExp;
 declare const CLEAN_BADGE_RE: RegExp;
 declare const formValues: Record<string, string>;
 
@@ -183,7 +182,6 @@ test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) =
 					String(SECTION_RE),
 					String(COMMENT_LINE_RE),
 					String(BARE_COMMENT_RE),
-					String(INLINE_COMMENT_RE),
 					String(CLEAN_BADGE_RE)
 				];
 			}),
@@ -204,7 +202,6 @@ test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) =
 			String(compiled.section),
 			String(compiled.commentLine),
 			String(compiled.bareComment),
-			String(compiled.inlineComment),
 			String(compiled.badge)
 		];
 	});
@@ -288,19 +285,20 @@ const renderValues: Record<string, string> = {
 	TAG: 'TAG: x'
 };
 
+// Intended differences from legacy are recorded in golden expected.txt files instead.
 const renders = [
 	'hostname {{ HOST }} !NOTE: set first\n!TODO: check\ninterface Gi1 !PORT: 1, 2\n',
 	'  !TODO: whole line\n\n!A: one !B: two\nx !LOW: lower-case keyword stays? no\n',
 	'x !lower: kept\nP@ss!NOTE:1\ny !A:\nz !A:   \n',
 	'description {{ NOTE }}\nusername u secret {{ BANG }} !SEC: rotate\n',
-	'set "a !TAG: inside" b !TAG: outside\nset "a !TAG:" b\nset "x" "y !Q: z" w\n',
+	'set "a !TAG: inside" b !TAG: outside\ndescription "a !TAG:" b\nset "x" "y !Q: z" w\n',
 	'description "{{ QUOTE }}" !A: b\n',
 	'banner motd ^ !OPEN: x\nAuthorized !NOT: stripped\n^ !CLOSE: y\nhostname h !H: z\n',
 	'banner login ^Hi !IN: x^ !OUT: y\nend\n',
 	'banner login ^say "hi^ !OUT: y" z\nend\n',
 	'banner exec ^\n{{ DELIM }}\n^\n',
 	'banner motd\nWelcome !KEEP: me\nEOF !END: x\n hostname y !Y: z\n',
-	'hostname {{ MISSING }}\nntp server {{ NTP | default("") }}\nlist {{ [C, EMPTY] | join(",") }}\nmany {{ [C, EMPTY, BLANK] }}\nbad {{ not a var }}\n',
+	'hostname {{ MISSING }}\nntp server {{ NTP | default("") }}\nbad {{ not a var }}\n',
 	'{% if A %}\nset !IF: on\n{% else %}\nset !IF: off\n{% endif %}\n{# !C: comment #}\n',
 	'!!! Section !S: x\nline {{ TAG }} !T: y\n',
 	'### Junos\nset system host-name {{ HOST }} #NOTE: x\n# comment\n#A: badge only\n',

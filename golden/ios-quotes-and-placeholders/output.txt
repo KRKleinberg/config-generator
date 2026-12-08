@@ -1,0 +1,10 @@
+hostname sw-lab-04
+event manager applet LINK-DOWN
+event syslog pattern "LINEPROTO-5-UPDOWN"
+action 1.0 syslog msg "Port down
+action 2.0 cli command "show run | include
+!
+interface GigabitEthernet1/0/48
+switchport trunk allowed vlan {{DATA_VLAN, VOICE_VLAN, ...}}
+ntp server {{ NTP_SERVER }}
+logging host {{LOG_A, LOG_B, ...}}
