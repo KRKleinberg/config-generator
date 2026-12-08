@@ -32,5 +32,12 @@ export default defineConfig([
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts'],
 		languageOptions: { parserOptions: { parser: tseslint.parser, svelteConfig } }
+	},
+	{
+		rules: { 'no-console': 'error' }
+	},
+	{
+		files: ['src/core/log.ts'],
+		rules: { 'no-console': 'off' }
 	}
 ]);
