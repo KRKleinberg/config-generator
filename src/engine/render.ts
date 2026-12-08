@@ -1,9 +1,4 @@
-import {
-	evaluateExpression,
-	expressionVariables,
-	simplifyExpression,
-	type Values
-} from './expression.ts';
+import { evaluateExpression, type Values } from './expression.ts';
 import { cleanFormatting, cleanOutputLines, stripBadges } from './output.ts';
 import type { Syntax } from './syntax.ts';
 import { resolveConditionals, stripComments } from './template.ts';
@@ -19,8 +14,7 @@ export function renderConfig(template: string, values: Values, syntax: Syntax): 
 	// Values pass the badge and comment strips as tokens, so their text is never read as markup.
 	text = text.replace(EXPRESSION_RE, (match: string, content: string) => {
 		const { text: value, filled } = evaluateExpression(content, values);
-		if (!filled && expressionVariables(content).length === 0) return match;
-		rendered.push(filled ? value : simplifyExpression(content));
+		rendered.push(filled ? value : match);
 		return MARK + String(rendered.length - 1) + MARK;
 	});
 	if (syntax.stripsBadges) text = stripBadges(syntax, text);

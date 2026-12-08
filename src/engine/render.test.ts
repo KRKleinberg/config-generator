@@ -23,9 +23,9 @@ describe('renderConfig', () => {
 		);
 	});
 
-	it('leaves a placeholder for an unfilled value', () => {
-		expect(renderConfig('ntp server {{ NTP | trim }}\nx {{ not a var }}', values, ios)).toBe(
-			'ntp server {{ NTP }}\nx {{ not a var }}'
+	it('copies an unfilled expression unchanged', () => {
+		expect(renderConfig('ntp server {{ NTP | trim }}\nx {{ HOST ! }}', values, ios)).toBe(
+			'ntp server {{ NTP | trim }}\nx {{ HOST ! }}'
 		);
 	});
 });
