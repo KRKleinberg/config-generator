@@ -2,12 +2,28 @@ import { expect, test } from '@playwright/test';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as engine from '../src/engine/expression.ts';
+import { dialects, type DialectId } from '../src/engine/dialect.ts';
+import * as output from '../src/engine/output.ts';
+import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
 declare function exprReferencesVars(content: string): string[];
 declare function processConditionals(template: string, values: Record<string, string>): string;
 declare function stripTemplateComments(text: string): string;
+declare function applyDialect(name: string): void;
+declare function cleanOutputLines(text: string): string;
+declare function cleanFormatting(text: string): string;
+declare function markerLeader(text: string): string;
+declare function refreshGenericLeader(text: string): void;
+declare const COMMENT: string;
+declare const STRIPS_COMMENTS: boolean;
+declare const STRIPS_INDENT: boolean;
+declare const FREEFORM_CMD_RE: RegExp;
+declare const SECTION_RE: RegExp;
+declare const COMMENT_LINE_RE: RegExp;
+declare const BARE_COMMENT_RE: RegExp;
+declare const INLINE_COMMENT_RE: RegExp;
 declare const formValues: Record<string, string>;
 
 const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-generator.html')).href;
@@ -133,6 +149,125 @@ test('conditionals and comments resolve exactly as in the legacy tool', async ({
 
 	const map = new Map(Object.entries(values));
 	const actual = templates.map((text) => resolveConditionals(stripComments(text), map));
+
+	expect(actual).toEqual(expected);
+});
+
+const setups: [DialectId, syntax.Leader | null][] = [
+	['ios', null],
+	['nxos', null],
+	['eos', null],
+	['junos', null],
+	['generic', '!'],
+	['generic', '#']
+];
+
+test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) =>
+			input.map(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return [
+					COMMENT,
+					STRIPS_COMMENTS,
+					STRIPS_INDENT,
+					String(FREEFORM_CMD_RE),
+					String(SECTION_RE),
+					String(COMMENT_LINE_RE),
+					String(BARE_COMMENT_RE),
+					String(INLINE_COMMENT_RE)
+				];
+			}),
+		setups
+	);
+
+	const actual = setups.map(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return [
+			compiled.comment,
+			compiled.stripsComments,
+			compiled.stripsIndent,
+			String(compiled.freeform),
+			String(compiled.section),
+			String(compiled.commentLine),
+			String(compiled.bareComment),
+			String(compiled.inlineComment)
+		];
+	});
+
+	expect(actual).toEqual(expected);
+});
+
+const leaderTemplates = [
+	'',
+	'hostname sw-01',
+	'!!! A\n### B\n### C',
+	'!!! A\n!!! B\n### C',
+	'!!! A\n### B',
+	'!!! A\n### B\nx #TAG: 1',
+	'x !TAG: 1\ny #STIG: 2\nz #CIS: 3',
+	'P@ss#NOTE:1',
+	'{#\n### X\n### Y\n#}\n!!! A',
+	'###\n######\n!!!!!!',
+	'  ### indented',
+	'### Section\n#NOT-A-BADGE'
+];
+
+test('the generic leader is read exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => input.map((text) => markerLeader(text)),
+		leaderTemplates
+	);
+
+	expect(leaderTemplates.map((text) => syntax.markerLeader(text))).toEqual(expected);
+});
+
+const configs = [
+	'!!! Base\nhostname sw-01 ! inline note\n!\ninterface Gi1/0/1\n description Uplink ! kept\n switchport mode access   \n ! indented comment\n!!!!!!!!!!\nusername admin secret P@ss!word\n',
+	'banner motd ^C\n  Authorized access only ! kept\n  ^C\nhostname x ! dropped\n',
+	'  banner login #Hi there# trailing\n hostname a ! c\n',
+	'banner exec $\ntext\n! still banner',
+	'banner motd\nWelcome ! kept\nRead the EOF notes\n  EOF\nEOF\n hostname y ! dropped\n',
+	'aaa authentication banner %\nAccess %\nline vty 0 4\n',
+	'### System\nset system host-name r1 # inline\n# comment\nset interfaces ge-0/0/0 description "Uplink # 1"\n#\n  #  \n',
+	'\n\n  hostname z  \n\n',
+	'### Part\n  keep indent # x\n#\n  ! y\n',
+	'!!!\n!!!!! Important\n### Hash section\n!!!!!\n',
+	' 10 remark hello ! world\naccess-list 10 remark x ! y\nsnmp-server location Room 1 ! a\n',
+	'\thostname t\t! c\n\t!\n',
+	'set system login message "Hi # there" # gone\n'
+];
+
+test('output lines are cleaned exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) =>
+			input.setups.flatMap(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return input.configs.map((text) => [cleanOutputLines(text), cleanFormatting(text)]);
+			}),
+		{ setups, configs }
+	);
+
+	const actual = setups.flatMap(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return configs.map((text) => [
+			output.cleanOutputLines(compiled, text),
+			output.cleanFormatting(compiled, text)
+		]);
+	});
 
 	expect(actual).toEqual(expected);
 });
