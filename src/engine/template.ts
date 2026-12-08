@@ -1,0 +1,78 @@
+import type { Values } from './expression.ts';
+
+const COMMENT_LINES_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)/gm;
+const COMMENT_RE = /\{#[\s\S]*?#\}/g;
+// Each tag can match only one way, or a long line of tags backtracks exponentially.
+const TAG_LINE_RE = /^[ \t]*((?:\{%\s*(?:if\s[^%\n]*(?:\n\s*)?|else\s*|endif\s*)%\}[ \t]*)+)$/gm;
+const IF_ELSE_RE =
+	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
+const IF_RE =
+	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
+
+export function stripComments(template: string): string {
+	// Whole-line comments go with their newline, so they leave no blank line.
+	return template.replace(COMMENT_LINES_RE, '').replace(COMMENT_RE, '');
+}
+
+// "\n" is tags on lines of their own; "\n\n" holds one typed blank line.
+function branchLines(branch: string): string[] {
+	if (branch === '' || branch === '\n') return [];
+	return branch.replace(/^\n/, '').replace(/\n$/, '').split('\n');
+}
+
+function atLineStart(offset: number, text: string): boolean {
+	return offset === 0 || text[offset - 1] === '\n';
+}
+
+export function resolveConditionals(template: string, values: Values): string {
+	const holds = (negated: string | undefined, name: string): boolean => {
+		const present = (values.get(name) ?? '').trim() !== '';
+		return negated === undefined ? present : !present;
+	};
+	// A line of tags alone is layout, so its indentation goes with it.
+	let result = template.replace(TAG_LINE_RE, (_line: string, tags: string) =>
+		tags.trimEnd().replace(/%\}[ \t]+\{%/g, '%}{%')
+	);
+	let previous: string;
+	do {
+		previous = result;
+		result = result.replace(
+			IF_ELSE_RE,
+			(
+				_match: string,
+				negated: string | undefined,
+				name: string,
+				yes: string,
+				_yesEnd: string,
+				no: string,
+				_noEnd: string,
+				tail: string,
+				offset: number,
+				text: string
+			) => {
+				const body = branchLines(holds(negated, name) ? yes : no);
+				// An empty branch on lines of its own leaves no blank line.
+				return body.length === 0 && atLineStart(offset, text) ? '' : body.join('\n') + tail;
+			}
+		);
+		result = result.replace(
+			IF_RE,
+			(
+				_match: string,
+				negated: string | undefined,
+				name: string,
+				content: string,
+				_contentEnd: string,
+				tail: string,
+				offset: number,
+				text: string
+			) => {
+				const body = branchLines(content);
+				if (body.length > 0 && holds(negated, name)) return body.join('\n') + tail;
+				// Inline, the newline after the block stays, or two lines merge.
+				return atLineStart(offset, text) ? '' : tail;
+			}
+		);
+	} while (result !== previous);
+	return result;
+}
