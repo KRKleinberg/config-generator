@@ -1,0 +1,10 @@
+hostname {{ HOSTNAME }}
+event manager applet LINK-DOWN
+ event syslog pattern "LINEPROTO-5-UPDOWN"
+ action 1.0 syslog msg "Port down ! check cabling" ! tell the NOC
+ action 2.0 cli command "show run | include ! end"
+!
+interface {{ UPLINK }}
+ switchport trunk allowed vlan {{ [DATA_VLAN, VOICE_VLAN, MGMT_VLAN] | join(',') }}
+ntp server {{ NTP_SERVER | trim }}
+logging host {{ [LOG_A, LOG_B, LOG_C] }}
