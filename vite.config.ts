@@ -1,8 +1,9 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { csp } from './build/csp.ts';
 
-// https://vite.dev/config/
 export default defineConfig({
-	plugins: [svelte(), viteSingleFile()]
+	plugins: [svelte(), viteSingleFile(), csp()],
+	build: { modulePreload: { polyfill: false } }
 });
