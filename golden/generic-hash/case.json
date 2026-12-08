@@ -1,0 +1,7 @@
+{
+	"dialect": "generic",
+	"values": {
+		"HOSTNAME": "r1",
+		"NTP": "198.51.100.1"
+	}
+}

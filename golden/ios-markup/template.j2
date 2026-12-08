@@ -1,0 +1,19 @@
+!!! Base
+hostname {{ HOSTNAME }} !NOTE: set first
+! comment line dropped
+service timestamps log datetime msec ! inline comment stripped
+!
+!!!!! Management
+interface Vlan99
+ description Mgmt ! kept as data
+ ip address 192.0.2.10 255.255.255.0
+ no shutdown
+!!! Banner
+banner motd ^
+Authorized access only! Disconnect now.
+^
+!!! Badges
+!TODO: check uplink speed
+interface GigabitEthernet1/0/1 !PORT: 1, 2
+ snmp-server community Pub!ic RO ! glued bang stays
+end

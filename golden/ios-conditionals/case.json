@@ -1,0 +1,12 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-lab-02",
+		"ACCESS_PORTS": "GigabitEthernet1/0/1-24",
+		"VOICE_VLAN": "",
+		"DHCP_SNOOPING": "yes",
+		"DHCP_VLANS": "10,20",
+		"LOG_HOST": "192.0.2.50",
+		"LOG_VRF": ""
+	}
+}

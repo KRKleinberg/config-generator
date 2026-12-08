@@ -1,0 +1,13 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-lab-01",
+		"UPLINK": "GigabitEthernet1/0/48",
+		"UPLINK_DESC": "  to core !uplink  ",
+		"DATA_VLAN": "10",
+		"VOICE_VLAN": "",
+		"MGMT_VLAN": "99",
+		"SITE": "Lab Building A",
+		"ADMIN_SECRET": "P@ss!NOTE:1 ! x"
+	}
+}

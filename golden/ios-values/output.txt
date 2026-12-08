@@ -1,0 +1,10 @@
+hostname SW-LAB-01
+ip domain name example.net
+!
+interface GigabitEthernet1/0/48
+description to core !uplink
+switchport trunk allowed vlan 10,99
+!
+snmp-server location lab building a
+username admin secret P@ss!NOTE:1 ! x
+ntp server {{ NTP_SERVER }}
