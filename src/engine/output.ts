@@ -67,3 +67,49 @@ export function cleanFormatting({ dialect }: Syntax, text: string): string {
 	// Generic keeps the first line's indentation; only blank edges go.
 	return dialect.generic ? lines.replace(/^\n+/, '').replace(/\n+$/, '') : lines.trim();
 }
+
+// Banner text keeps its badges; a banner's opening and closing lines lose theirs.
+export function stripBadges(syntax: Syntax, text: string): string {
+	const fixedDelimiter = syntax.dialect.banner?.delimiter ?? null;
+	// A badge that starts inside a quoted string ends at the closing quote.
+	const cut = (line: string, from = 0, to = line.length): string => {
+		let seen = 0;
+		let quotes = 0;
+		return line.slice(from, to).replace(syntax.badge, (match: string, offset: number) => {
+			for (const end = from + offset; seen < end; seen++) if (line[seen] === '"') quotes++;
+			const quote = match.indexOf('"');
+			if (quote === -1 || quotes % 2 === 0) return '';
+			return match.slice(0, quote).endsWith(':') ? match : match.slice(quote);
+		});
+	};
+	// An opening line splits at its closing delimiter, so no badge swallows it.
+	const command = (line: string): string => {
+		const banner = fixedDelimiter === null ? bannerStart(syntax, line) : null;
+		const close = banner ? line.indexOf(line.charAt(banner.at), banner.at + 1) : -1;
+		return close === -1 ? cut(line) : cut(line, 0, close) + cut(line, close);
+	};
+	let delimiter: string | null = null;
+	const lines = text.split('\n');
+	return (
+		lines
+			.map((line) => {
+				if (delimiter !== null) {
+					const at =
+						fixedDelimiter === null
+							? line.indexOf(delimiter)
+							: cut(line).trim() === delimiter
+								? 0
+								: -1;
+					if (at === -1) return line;
+					delimiter = null;
+					return line.slice(0, at) + cut(line, at);
+				}
+				const stripped = command(line);
+				delimiter = bannerStart(syntax, stripped)?.delimiter ?? null;
+				return stripped;
+			})
+			// A line that held only badges goes rather than leave a blank line.
+			.filter((line, i) => line.trim() !== '' || lines[i]?.trim() === '')
+			.join('\n')
+	);
+}

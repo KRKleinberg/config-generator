@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dialects } from './dialect.ts';
-import { bannerStart, cleanFormatting, cleanOutputLines } from './output.ts';
+import { bannerStart, cleanFormatting, cleanOutputLines, stripBadges } from './output.ts';
 import { compileSyntax, defaultOutputSettings } from './syntax.ts';
 
 const ios = compileSyntax(dialects.ios, defaultOutputSettings);
@@ -58,5 +58,29 @@ describe('cleanFormatting', () => {
 
 	it("keeps Generic's first indentation", () => {
 		expect(cleanFormatting(generic, '\n  a  \n')).toBe('  a');
+	});
+});
+
+describe('stripBadges', () => {
+	it('drops badges and lines that held only badges', () => {
+		expect(stripBadges(ios, 'hostname x !NOTE: first\n!TODO: check\n\nend')).toBe(
+			'hostname x \n\nend'
+		);
+	});
+
+	it('ends a badge that starts inside quotes at the closing quote', () => {
+		expect(stripBadges(ios, 'set "a !TAG: b" c')).toBe('set "a " c');
+	});
+
+	it('keeps badges in banner text but not on its opening and closing lines', () => {
+		expect(stripBadges(ios, 'banner motd ^ !A: x\nHi !B: y\n^ !C: z')).toBe(
+			'banner motd ^ \nHi !B: y\n^ '
+		);
+	});
+
+	it('closes a fixed-delimiter banner on a line that is the delimiter once badges go', () => {
+		expect(stripBadges(eos, 'banner motd\nHi\nEOF !END: x\nhostname y !Y: z')).toBe(
+			'banner motd\nHi\nEOF \nhostname y '
+		);
 	});
 });

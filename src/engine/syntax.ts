@@ -6,12 +6,14 @@ export type Leader = Dialect['comment'];
 export interface OutputSettings {
 	readonly stripComments: boolean;
 	readonly stripIndent: boolean;
+	readonly stripBadges: boolean;
 	readonly freeformCommands: readonly string[];
 }
 
 export const defaultOutputSettings: OutputSettings = {
 	stripComments: true,
 	stripIndent: true,
+	stripBadges: true,
 	freeformCommands: []
 };
 
@@ -20,11 +22,13 @@ export interface Syntax {
 	readonly comment: Leader;
 	readonly stripsComments: boolean;
 	readonly stripsIndent: boolean;
+	readonly stripsBadges: boolean;
 	readonly freeform: RegExp;
 	readonly section: RegExp;
 	readonly commentLine: RegExp;
 	readonly bareComment: RegExp;
 	readonly inlineComment: RegExp;
+	readonly badge: RegExp;
 }
 
 function escapeRegExp(text: string): string {
@@ -44,6 +48,7 @@ export function compileSyntax(
 		// Generic sends lines as written, indentation included.
 		stripsComments: settings.stripComments && !dialect.generic,
 		stripsIndent: settings.stripIndent && !dialect.generic,
+		stripsBadges: settings.stripBadges,
 		freeform:
 			commands.length > 0
 				? new RegExp(`${dialect.freeform.source}|^\\s*(?:${commands.join('|')})\\b`, 'i')
@@ -52,7 +57,12 @@ export function compileSyntax(
 		section: new RegExp(`^(${c}{3,})\\s*([^${c}\\s].*)$`),
 		commentLine: new RegExp(`^\\s*${c}`),
 		bareComment: new RegExp(`^\\s*${c}\\s*$`),
-		inlineComment: new RegExp(`\\s+${c}.*$`)
+		inlineComment: new RegExp(`\\s+${c}.*$`),
+		// After whitespace or at line start, so P@ss!NOTE:1 is a value; ends at a leader after whitespace.
+		badge: new RegExp(
+			`(?<![^\\s])${c}[A-Z][A-Z0-9_-]*:[^\\S\\n]*(?!${c})(?:[^\\n${c}]|(?<!\\s)${c})+`,
+			'g'
+		)
 	};
 }
 

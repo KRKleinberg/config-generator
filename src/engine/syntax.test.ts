@@ -20,6 +20,12 @@ describe('compileSyntax', () => {
 		expect(section.test('!!!!!!!!')).toBe(false);
 	});
 
+	it('matches badges after whitespace only', () => {
+		const { badge } = compileSyntax(dialects.ios, defaultOutputSettings);
+		expect('hostname x !TODO: check'.match(badge)).toEqual(['!TODO: check']);
+		expect('secret P@ss!NOTE:1'.match(badge)).toBeNull();
+	});
+
 	it('adds site freeform commands, escaped', () => {
 		const settings = { ...defaultOutputSettings, freeformCommands: ['my-cmd', 'a.b'] };
 		const { freeform } = compileSyntax(dialects.ios, settings);
