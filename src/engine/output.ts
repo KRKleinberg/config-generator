@@ -29,7 +29,7 @@ function commandPart(syntax: Syntax, line: string): string {
 	if (!syntax.stripsComments) return line;
 	if (syntax.commentLine.test(line)) return '';
 	if (syntax.freeform.test(line)) return line;
-	return line.replace(syntax.inlineComment, '');
+	return line.replace(syntax.inlineComment, (match) => (match.startsWith('"') ? match : ''));
 }
 
 export function cleanOutputLines(syntax: Syntax, text: string): string {
