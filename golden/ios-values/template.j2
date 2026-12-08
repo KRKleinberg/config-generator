@@ -1,0 +1,10 @@
+hostname {{ HOSTNAME | upper }}
+ip domain name {{ DOMAIN | default('example.net') }}
+!
+interface {{ UPLINK }}
+ description {{ UPLINK_DESC | trim }}
+ switchport trunk allowed vlan {{ [DATA_VLAN, VOICE_VLAN, MGMT_VLAN] | join(',') }}
+!
+snmp-server location {{ SITE | lower }}
+username admin secret {{ ADMIN_SECRET }}
+ntp server {{ NTP_SERVER }}

@@ -1,0 +1,23 @@
+{# Optional features #}
+hostname {{ HOSTNAME }}
+{% if VOICE_VLAN %}
+interface range {{ ACCESS_PORTS }}
+ switchport voice vlan {{ VOICE_VLAN }}
+{% else %}
+interface range {{ ACCESS_PORTS }}
+ no switchport voice vlan
+{% endif %}
+{% if not SNMP_COMMUNITY %}
+no snmp-server
+{% endif %}
+{% if DHCP_SNOOPING %}
+ip dhcp snooping
+{% if DHCP_VLANS %}
+ip dhcp snooping vlan {{ DHCP_VLANS }}
+{% endif %}
+{% endif %}
+logging host {{ LOG_HOST }}{% if LOG_VRF %} vrf {{ LOG_VRF }}{% endif %}
+
+{# A comment that spans
+   two lines #}
+end
