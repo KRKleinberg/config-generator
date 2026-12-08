@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateExpression, expressionVariables, parseExpression } from './expression.ts';
+import {
+	evaluateExpression,
+	expressionVariables,
+	parseExpression,
+	simplifyExpression
+} from './expression.ts';
 
 const values = new Map([
 	['HOST', 'sw-01'],
@@ -63,5 +68,16 @@ describe('expressionVariables', () => {
 		expect(expressionVariables("HOST | default('x')")).toEqual(['HOST']);
 		expect(expressionVariables('[A, B] | join')).toEqual(['A', 'B']);
 		expect(expressionVariables('not a var')).toEqual([]);
+	});
+});
+
+describe('simplifyExpression', () => {
+	it('drops the filters', () => {
+		expect(simplifyExpression(" HOST | default('x') ")).toBe('{{ HOST }}');
+	});
+
+	it('shortens a list to its first two names', () => {
+		expect(simplifyExpression('[A, B] | join')).toBe('{{A, B}}');
+		expect(simplifyExpression('[A, B, C]')).toBe('{{A, B, ...}}');
 	});
 });
