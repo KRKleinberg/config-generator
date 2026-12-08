@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateExpression, expressionVariables, parseExpression } from './expression';
+import { evaluateExpression, expressionVariables, parseExpression } from './expression.ts';
 
 const values = new Map([
 	['HOST', 'sw-01'],

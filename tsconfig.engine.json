@@ -5,8 +5,8 @@
 		"target": "es2023",
 		"lib": ["ES2023"],
 		"types": [],
-		"module": "esnext",
-		"moduleResolution": "bundler",
+		"module": "nodenext",
+		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"noEmit": true
 	},

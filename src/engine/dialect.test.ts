@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dialects } from './dialect';
+import { dialects } from './dialect.ts';
 
 describe('dialects', () => {
 	it('keys each dialect by its own id', () => {
