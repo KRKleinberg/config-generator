@@ -1,0 +1,9 @@
+hostname sw-lab-02
+interface range GigabitEthernet1/0/1-24
+no switchport voice vlan
+no snmp-server
+ip dhcp snooping
+ip dhcp snooping vlan 10,20
+logging host 192.0.2.50
+
+end

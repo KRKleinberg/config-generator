@@ -1,0 +1,4 @@
+set system host-name r1
+# a comment line generic keeps
+    indented line keeps its spaces
+set system ntp server 198.51.100.1
