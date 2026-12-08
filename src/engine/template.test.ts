@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { resolveConditionals, stripComments } from './template.ts';
+
+const values = new Map([
+	['A', 'a'],
+	['B', ''],
+	['BLANK', '   ']
+]);
+
+describe('stripComments', () => {
+	it('drops a whole-line comment with its line', () => {
+		expect(stripComments('a\n{# note #}\nb\n')).toBe('a\nb\n');
+	});
+
+	it('drops an inline comment and keeps the line', () => {
+		expect(stripComments('a {# note #}b\n')).toBe('a b\n');
+	});
+
+	it('drops a comment spanning lines', () => {
+		expect(stripComments('a\n{# one\ntwo #}\nb')).toBe('a\nb');
+	});
+});
+
+describe('resolveConditionals', () => {
+	it('keeps the body when the value is filled', () => {
+		expect(resolveConditionals('{% if A %}\nx\n{% endif %}\ny\n', values)).toBe('x\ny\n');
+	});
+
+	it('drops the block when the value is empty, blank or missing', () => {
+		for (const name of ['B', 'BLANK', 'MISSING']) {
+			expect(resolveConditionals(`{% if ${name} %}\nx\n{% endif %}\ny\n`, values)).toBe('y\n');
+		}
+	});
+
+	it('negates with not', () => {
+		expect(resolveConditionals('{% if not B %}\nx\n{% endif %}\n', values)).toBe('x\n');
+	});
+
+	it('picks the else branch', () => {
+		const template = '{% if B %}\nx\n{% else %}\nz\n{% endif %}\n';
+		expect(resolveConditionals(template, values)).toBe('z\n');
+	});
+
+	it('resolves nested blocks from the inside out', () => {
+		const template =
+			'{% if A %}\nx\n  {% if B %}\n  y\n  {% else %}\n  z\n  {% endif %}\n{% endif %}\n';
+		expect(resolveConditionals(template, values)).toBe('x\n  z\n');
+	});
+
+	it('resolves inline blocks within a line', () => {
+		expect(resolveConditionals('a{% if A %}-x{% endif %}{% if B %}-y{% endif %}\n', values)).toBe(
+			'a-x\n'
+		);
+	});
+
+	it('leaves no blank line for an empty branch', () => {
+		const template = '{% if A %}\n{% else %}\nz\n{% endif %}\ny\n';
+		expect(resolveConditionals(template, values)).toBe('y\n');
+	});
+
+	it('keeps a typed blank line', () => {
+		expect(resolveConditionals('{% if A %}\n\n{% endif %}\ny\n', values)).toBe('\ny\n');
+	});
+
+	it('resolves past 50 levels of nesting', () => {
+		const template = '{% if A %}'.repeat(60) + 'x' + '{% endif %}'.repeat(60);
+		expect(resolveConditionals(template, values)).toBe('x');
+	});
+});
