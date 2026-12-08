@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { log } from './log';
+import { log } from './log.ts';
 
 afterEach(() => {
 	vi.restoreAllMocks();

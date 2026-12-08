@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { invariant, InvariantError, unreachable } from './invariant';
+import { invariant, InvariantError, unreachable } from './invariant.ts';
 
 describe('invariant', () => {
 	it('passes when the condition holds', () => {

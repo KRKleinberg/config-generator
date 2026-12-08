@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatProblem } from './problem';
+import { formatProblem } from './problem.ts';
 
 describe('formatProblem', () => {
 	it('prefixes the location when there is one', () => {
