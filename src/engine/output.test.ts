@@ -40,6 +40,13 @@ describe('cleanOutputLines', () => {
 		expect(cleanOutputLines(ios, ' description Uplink ! 1')).toBe('description Uplink ! 1');
 	});
 
+	it('keeps a leader inside double quotes as text', () => {
+		expect(cleanOutputLines(ios, ' action 1.0 syslog msg "Port down ! check" ! notify')).toBe(
+			'action 1.0 syslog msg "Port down ! check"'
+		);
+		expect(cleanOutputLines(ios, 'set "open ! quote')).toBe('set "open');
+	});
+
 	it('keeps banner text as written', () => {
 		expect(cleanOutputLines(ios, ' banner motd ^C\n  Hi ! there\n^C\n hostname x')).toBe(
 			'banner motd ^C\n  Hi ! there\n^C\nhostname x'
