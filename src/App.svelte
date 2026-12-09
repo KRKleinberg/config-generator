@@ -1,11 +1,28 @@
 <script lang="ts">
-	type Part = 'primarySideBar' | 'panel' | 'secondarySideBar';
+	import { dockSideBars, sizes, type Part, type SideBar } from './workbench/layout.ts';
 
-	const visible = $state<Record<Part, boolean>>({
-		primarySideBar: true,
-		panel: false,
-		secondarySideBar: false
+	// Open side bars, least recently used first.
+	let sideBars = $state<SideBar[]>(['primarySideBar']);
+	let panelOpen = $state(false);
+	let rowWidth = $state(0);
+
+	const docked = $derived(dockSideBars(sideBars, rowWidth));
+	const shown = $derived<Record<Part, boolean>>({
+		primarySideBar: docked.has('primarySideBar'),
+		panel: panelOpen,
+		secondarySideBar: docked.has('secondarySideBar')
 	});
+
+	function use(sideBar: SideBar) {
+		if (sideBars.at(-1) === sideBar) return;
+		sideBars = [...sideBars.filter((open) => open !== sideBar), sideBar];
+	}
+
+	function toggle(part: Part) {
+		if (part === 'panel') panelOpen = !panelOpen;
+		else if (shown[part]) sideBars = sideBars.filter((open) => open !== part);
+		else use(part);
+	}
 
 	// Icon paths on a 16 px grid: the divider, and the pane that fills while the part shows.
 	const toggles: { part: Part; label: string; divider: string; pane: string }[] = [
@@ -30,7 +47,13 @@
 	];
 </script>
 
-<div class="workbench">
+<div
+	class="workbench"
+	style:--size-activity-bar="{sizes.activityBar}px"
+	style:--size-side-bar="{sizes.sideBar}px"
+	style:--size-panel="{sizes.panel}px"
+	style:--size-gap="{sizes.gap}px"
+>
 	<header class="top-bar">
 		<h1 class="visually-hidden">Config Generator</h1>
 		<span>Menus</span>
@@ -40,8 +63,8 @@
 				<button
 					type="button"
 					aria-label={label}
-					aria-pressed={visible[part]}
-					onclick={() => (visible[part] = !visible[part])}
+					aria-pressed={shown[part]}
+					onclick={() => toggle(part)}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 						<rect x="1.5" y="1.5" width="13" height="13" rx="2" />
@@ -52,13 +75,15 @@
 			{/each}
 		</div>
 	</header>
-	<div class="cards">
+	<div class="cards" bind:clientWidth={rowWidth}>
 		<div class="card primary">
 			<nav class="activity-bar" aria-label="Activity Bar">Activity bar</nav>
 			<aside
 				class="primary-side-bar"
 				aria-label="Primary Side Bar"
-				hidden={!visible.primarySideBar}
+				hidden={!shown.primarySideBar}
+				onpointerdown={() => use('primarySideBar')}
+				onfocusin={() => use('primarySideBar')}
 			>
 				Primary side bar
 			</aside>
@@ -68,10 +93,17 @@
 				<div class="tabs">Tabs</div>
 				<div class="config">Config</div>
 			</main>
-			<section class="card panel" aria-label="Panel" hidden={!visible.panel}>Panel</section>
+			<section class="card panel" aria-label="Panel" hidden={!shown.panel}>Panel</section>
 		</div>
-		<div class="card secondary" hidden={!visible.secondarySideBar}>
-			<aside class="secondary-side-bar" aria-label="Secondary Side Bar">Secondary side bar</aside>
+		<div class="card secondary" hidden={!shown.secondarySideBar}>
+			<aside
+				class="secondary-side-bar"
+				aria-label="Secondary Side Bar"
+				onpointerdown={() => use('secondarySideBar')}
+				onfocusin={() => use('secondarySideBar')}
+			>
+				Secondary side bar
+			</aside>
 		</div>
 	</div>
 	<footer class="status-bar">Status bar</footer>
