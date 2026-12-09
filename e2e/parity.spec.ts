@@ -10,9 +10,9 @@ import {
 } from '../src/engine/dialect.ts';
 import * as engine from '../src/engine/expression.ts';
 import {
-	buildFields,
 	fieldError as engineFieldError,
 	fieldTypes,
+	readVarsFile,
 	type FieldTypeId
 } from '../src/engine/fields.ts';
 import * as output from '../src/engine/output.ts';
@@ -718,11 +718,12 @@ const definitionFiles = [
 	'[A]\ntype = ip\nrange = 10-2\n[B]\nrange = 1-9\n[C]\ntype = ipv4\nrange = 1-9\n[D]\ntype = vlan\nrange = 0-5000\n[E]\nrange = x\n',
 	"[A]\nregex = [\n[B]\nregex = '^a'\n[C]\nregex = 'a$'\n[D]\nregex = '(^a$)'\n[E]\nregex = '(?:^a$)'\n[F]\nregex = '(^a)|(b$)'\n[G]\nregex = '^a\\$'\n[H]\nregex = '^a\\\\$'\n[I]\nregex = '^[(]a$'\n",
 	'[A]\ntype = int\ndefault = x\nregex = ^\\d$\n[B]\ntype = int\nrange = 1-9\ndefault = 10\n[C]\nrequires = []\nchoices = []\ndefault = x\n[D]\nrequired =\nsecret =\n[E]\ngroup = g\ndefault = 1\ngroup = h\n[F]\ngroup =\n',
-	"[J]\nregex = '(^[)]a$)'\n[K]\nregex = '(^\\)a$)'\n[L]\nrequired = ' false '\n[M]\ntype = ip\nerror = x\n[N]\nchoices = [a, b]\ntype = ip\n[O]\ntype = int\nrange = 1-9\ndefault = x\n[P]\nrequires = ' B '\n"
+	"[J]\nregex = '(^[)]a$)'\n[K]\nregex = '(^\\)a$)'\n[L]\nrequired = ' false '\n[M]\ntype = ip\nerror = x\n[N]\nchoices = [a, b]\ntype = ip\n[O]\ntype = int\nrange = 1-9\ndefault = x\n[P]\nrequires = ' B '\n",
+	'[A]\ncategory = One\n[B]\n[C]\ncategory = Two\n[D]\ncategory = One\n[E]\ncategory = Two\n[F]\ncategory = Two\n',
+	'[A]\ngroup = g\nrequires = [A, B, Z]\n[B]\ngroup = g\n[C]\ngroup = h\nrequires = C\n[D]\ngroup = 1\n[E]\ngroup = i\n[E]\ngroup = j\n'
 ];
 
-test('vars fields are built exactly as in the legacy tool', async ({ page }) => {
-	const crossFieldCheck = /^Line \d+: (?:Category '|Group '|`requires` for ')/;
+test('vars files are checked exactly as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(files) =>
@@ -750,8 +751,7 @@ test('vars fields are built exactly as in the legacy tool', async ({ page }) => 
 	);
 
 	const actual = definitionFiles.map((text) => {
-		const file = parseVarsFile(text);
-		const { fields, issues } = buildFields(file);
+		const { fields, issues } = readVarsFile(text);
 		return {
 			fields: [...fields.values()].map((field) => [
 				field.name,
@@ -769,15 +769,8 @@ test('vars fields are built exactly as in the legacy tool', async ({ page }) => 
 				field.error,
 				field.choices
 			]),
-			errors: [...file.issues, ...issues]
-				.toSorted((a, b) => a.line - b.line)
-				.map(({ line, message }) => `Line ${String(line)}: ${message}`)
+			errors: issues.map(({ line, message }) => `Line ${String(line)}: ${message}`)
 		};
 	});
-	expect(actual).toEqual(
-		expected.map(({ fields, errors }) => ({
-			fields,
-			errors: errors.filter((error) => !crossFieldCheck.test(error))
-		}))
-	);
+	expect(actual).toEqual(expected);
 });

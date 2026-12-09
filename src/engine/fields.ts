@@ -1,4 +1,11 @@
-import { inlineList, type VarsEntry, type VarsFile, type VarsIssue, type VarsKey } from './vars.ts';
+import {
+	inlineList,
+	parseVarsFile,
+	type VarsEntry,
+	type VarsFile,
+	type VarsIssue,
+	type VarsKey
+} from './vars.ts';
 
 export type FieldTypeId = 'int' | 'ipv4' | 'mask' | 'wildcard' | 'vlan' | 'hostname';
 
@@ -295,9 +302,67 @@ function buildField({ name, line, settings }: VarsEntry, issues: VarsIssue[]): F
 	return field;
 }
 
-export function buildFields({ entries }: VarsFile): Fields {
+function checkAcrossFields(
+	fields: ReadonlyMap<string, Field>,
+	entries: VarsFile['entries']
+): VarsIssue[] {
+	const issues: VarsIssue[] = [];
+	const warn = (name: string, key: VarsKey, message: string): void => {
+		const entry = entries.get(name);
+		issues.push({
+			line: entry?.settings.get(key)?.line ?? entry?.line ?? 0,
+			severity: 'warning',
+			message
+		});
+	};
+	// The form starts a heading whenever the category changes; a field without one stays under the last.
+	const headings = new Set<string>();
+	let heading = '';
+	for (const { name, category } of fields.values()) {
+		if (!category || category === heading) continue;
+		if (headings.has(category)) {
+			warn(
+				name,
+				'category',
+				`Category '${category}' returns after '${heading}', so the form shows its heading twice`
+			);
+		}
+		headings.add(category);
+		heading = category;
+	}
+	const groups = new Map<string, string[]>();
+	for (const { name, group } of fields.values()) {
+		if (group) groups.set(group, [...(groups.get(group) ?? []), name]);
+	}
+	for (const [group, [first = '', ...others]] of groups) {
+		if (others.length === 0) warn(first, 'group', `Group '${group}' has only one member`);
+	}
+	for (const { name, requires } of fields.values()) {
+		for (const target of requires ?? []) {
+			if (target === name) {
+				warn(name, 'requires', `\`requires\` for '${name}' names itself`);
+			} else if (!fields.has(target)) {
+				warn(
+					name,
+					'requires',
+					`\`requires\` for '${name}' names '${target}', which this file doesn't define`
+				);
+			}
+		}
+	}
+	return issues;
+}
+
+export function buildFields(file: VarsFile): Fields {
 	const fields = new Map<string, Field>();
 	const issues: VarsIssue[] = [];
-	for (const entry of entries.values()) fields.set(entry.name, buildField(entry, issues));
+	for (const entry of file.entries.values()) fields.set(entry.name, buildField(entry, issues));
+	issues.push(...checkAcrossFields(fields, file.entries));
 	return { fields, issues: issues.toSorted((a, b) => a.line - b.line) };
+}
+
+export function readVarsFile(text: string): Fields {
+	const file = parseVarsFile(text);
+	const { fields, issues } = buildFields(file);
+	return { fields, issues: [...file.issues, ...issues].toSorted((a, b) => a.line - b.line) };
 }
