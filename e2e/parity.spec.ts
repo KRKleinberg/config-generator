@@ -1,12 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { templateIssues } from '../src/engine/checks.ts';
+import {
+	detectDialect as detectPlatform,
+	dialects,
+	type DialectId
+} from '../src/engine/dialect.ts';
 import * as engine from '../src/engine/expression.ts';
-import { dialects, type DialectId } from '../src/engine/dialect.ts';
 import * as output from '../src/engine/output.ts';
-import * as syntax from '../src/engine/syntax.ts';
 import { renderConfig } from '../src/engine/render.ts';
+import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
@@ -23,6 +28,7 @@ declare function cleanOutputLines(text: string): string;
 declare function cleanFormatting(text: string): string;
 declare function markerLeader(text: string): string;
 declare function scanTemplateForErrors(text: string): string[];
+declare function detectDialect(text: string): string | null;
 declare function refreshGenericLeader(text: string): void;
 declare const COMMENT: string;
 declare const STRIPS_COMMENTS: boolean;
@@ -430,4 +436,48 @@ test('template checks match the legacy tool', async ({ page }) => {
 	);
 
 	expect(actual).toEqual(expected);
+});
+
+const goldenDir = path.resolve(import.meta.dirname, '../golden');
+const detectTemplates = [
+	...readdirSync(goldenDir).map((name) =>
+		readFileSync(path.join(goldenDir, name, 'template.j2'), 'utf8')
+	),
+	'',
+	'hostname sw-01\n',
+	'interface GigabitEthernet1/0/1\n',
+	'INTERFACE gigabitethernet1/0/1\n',
+	'feature lacp\n',
+	'mlag configuration\n',
+	'ge-0/0/0 unit 0 family inet\n',
+	'service password-encryption\nenable secret x\n',
+	'service password-encryption\naaa new-model\n',
+	'interface GigabitEthernet1/0/1\nfeature lacp\n',
+	'feature lacp\ninterface Ethernet1\n',
+	'interface GigabitEthernet1/0/1\n spanning-tree portfast\ninterface Ethernet1/1\n',
+	'aaa new-model\ninterface ge-0/0/0 unit 0 family inet\n',
+	'mlag configuration\ninterface Ethernet1/1\n',
+	'feature lacp\nvpc domain 1\n',
+	'interface Ethernet1/1\n',
+	'banner motd\nHello\nEOF\n',
+	'banner motd\n{# note #}\nHello\n  EOF  \n',
+	'mlag configuration\n domain-id x\ninterface Ethernet1\n',
+	'set system host-name r1\n',
+	'interfaces {\n ge-0/0/0 {\n  unit 0 family inet\n',
+	'interface GigabitEthernet1/0/1\n! uplink to xe-0/0/1\n',
+	'interface GigabitEthernet1/0/1\n  # uplink to xe-0/0/1\n',
+	'interface GigabitEthernet1/0/1\n{# uplink to xe-0/0/1 #}\n',
+	'interface GigabitEthernet1/0/1 {# xe-0/0/1 #}\n',
+	'{#\nfeature lacp\n#}\ninterface GigabitEthernet1/0/1\n',
+	'username admin algorithm-type scrypt secret x\nspanning-tree portfast\ninterface range Gi1/0/1-2\n'
+];
+
+test('the platform is detected exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => input.map((text) => detectDialect(text)),
+		detectTemplates
+	);
+
+	expect(detectTemplates.map((text) => detectPlatform(text))).toEqual(expected);
 });
