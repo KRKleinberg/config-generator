@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dialects } from './dialect.ts';
+import { detectDialect, dialects } from './dialect.ts';
 
 describe('dialects', () => {
 	it('keys each dialect by its own id', () => {
@@ -29,5 +29,25 @@ describe('dialects', () => {
 		expect(generic.freeform.test('description x')).toBe(false);
 		expect(generic.banner).toBeNull();
 		expect(generic.descriptionMax).toBe(Number.POSITIVE_INFINITY);
+	});
+});
+
+describe('detectDialect', () => {
+	it('picks the platform with a clear lead', () => {
+		expect(detectDialect('interface GigabitEthernet1/0/1\n')).toBe('ios');
+		expect(detectDialect('feature lacp\n')).toBe('nxos');
+		expect(detectDialect('banner motd\nHello\nEOF\n')).toBe('eos');
+		expect(detectDialect('set system host-name r1\n')).toBe('junos');
+	});
+
+	it('makes no guess without a clear lead', () => {
+		expect(detectDialect('')).toBeNull();
+		expect(detectDialect('mlag configuration\n')).toBeNull();
+		expect(detectDialect('interface GigabitEthernet1/0/1\nfeature lacp\n')).toBeNull();
+	});
+
+	it('ignores comments', () => {
+		expect(detectDialect('interface GigabitEthernet1/0/1\n! uplink to xe-0/0/1\n')).toBe('ios');
+		expect(detectDialect('{# feature lacp #}\n')).toBeNull();
 	});
 });

@@ -1,8 +1,16 @@
+import { stripComments } from './template.ts';
+
 export type DialectId = 'ios' | 'nxos' | 'eos' | 'junos' | 'generic';
 
 export interface BannerGrammar {
 	readonly start: RegExp;
 	readonly delimiter: string | null;
+}
+
+// A pattern only this platform's configs contain, and how much it counts.
+export interface Sign {
+	readonly pattern: RegExp;
+	readonly weight: number;
 }
 
 export interface Dialect {
@@ -16,6 +24,7 @@ export interface Dialect {
 	readonly descriptionMax: number;
 	readonly freeform: RegExp;
 	readonly banner: BannerGrammar | null;
+	readonly signs: readonly Sign[];
 }
 
 const iosBanner: BannerGrammar = {
@@ -41,7 +50,23 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		indent: 1,
 		descriptionMax: 240,
 		freeform: iosFreeform,
-		banner: iosBanner
+		banner: iosBanner,
+		signs: [
+			{
+				pattern:
+					/^\s*interface\s+(?:Gigabit|TenGigabit|FastEthernet|TwoGigabit|FiveGigabit|TwentyFiveGig|FortyGigabit|FiftyGig|HundredGig|FourHundredGig)/im,
+				weight: 4
+			},
+			{
+				pattern:
+					/^\s*(?:service\s+password-encryption|enable\s+secret|ip\s+domain[- ]name|boot\s+system)\b/m,
+				weight: 2
+			},
+			{ pattern: /^\s*(?:enable|username)\s.*\balgorithm-type\s/m, weight: 2 },
+			{ pattern: /^\s*aaa\s+new-model\b/m, weight: 2 },
+			{ pattern: /^\s*interface\s+range\b/m, weight: 2 },
+			{ pattern: /^\s*spanning-tree\s+portfast\b/m, weight: 1 }
+		]
 	},
 	nxos: {
 		id: 'nxos',
@@ -53,7 +78,12 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		indent: 2,
 		descriptionMax: 254,
 		freeform: iosFreeform,
-		banner: iosBanner
+		banner: iosBanner,
+		signs: [
+			{ pattern: /^\s*feature\s+\w+/m, weight: 4 },
+			{ pattern: /^\s*(?:vpc\s+domain|vrf\s+context|fex\s+\d+|boot\s+nxos)\b/m, weight: 4 },
+			{ pattern: /^\s*interface\s+Ethernet\d+\/\d+/m, weight: 2 }
+		]
 	},
 	eos: {
 		id: 'eos',
@@ -65,7 +95,15 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		indent: 3,
 		descriptionMax: 240,
 		freeform: iosFreeform,
-		banner: { start: /^\s*banner\s+(?:motd|login)\s*$/i, delimiter: 'EOF' }
+		banner: { start: /^\s*banner\s+(?:motd|login)\s*$/i, delimiter: 'EOF' },
+		signs: [
+			{ pattern: /^\s*banner\s+\w+\s*\n[\s\S]*?^\s*EOF\s*$/m, weight: 4 },
+			{
+				pattern: /^\s*(?:mlag\s+configuration|daemon\s+\w+|management\s+api|event-handler)\b/m,
+				weight: 3
+			},
+			{ pattern: /^\s*interface\s+Ethernet\d+(?![/\d])/m, weight: 2 }
+		]
 	},
 	junos: {
 		id: 'junos',
@@ -77,7 +115,17 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		indent: 4,
 		descriptionMax: 255,
 		freeform: junosFreeform,
-		banner: null
+		banner: null,
+		signs: [
+			{
+				pattern:
+					/^\s*set\s+(?:system|interfaces|protocols|vlans|firewall|routing-options|security)\b/m,
+				weight: 4
+			},
+			{ pattern: /^\s*(?:interfaces|protocols|system|routing-options)\s*\{/m, weight: 4 },
+			{ pattern: /\b(?:ge|xe|et)-\d+\/\d+\/\d+/, weight: 3 },
+			{ pattern: /\bunit\s+\d+\s+family\b/, weight: 2 }
+		]
 	},
 	generic: {
 		id: 'generic',
@@ -89,6 +137,23 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		indent: 4,
 		descriptionMax: Number.POSITIVE_INFINITY,
 		freeform: /(?!)/,
-		banner: null
+		banner: null,
+		signs: []
 	}
 };
+
+// A guess needs a clear lead, or the platform stays as chosen.
+export function detectDialect(template: string): DialectId | null {
+	// Comments can quote other platforms, so only config lines count.
+	const config = stripComments(template).replace(/^[^\S\n]*[!#].*\n?/gm, '');
+	const [best, next] = Object.values(dialects)
+		.map(({ id, signs }) => ({
+			id,
+			score: signs.reduce(
+				(sum, { pattern, weight }) => sum + (pattern.test(config) ? weight : 0),
+				0
+			)
+		}))
+		.sort((a, b) => b.score - a.score);
+	return best && next && best.score >= 4 && best.score - next.score >= 3 ? best.id : null;
+}
