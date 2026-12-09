@@ -124,7 +124,7 @@ type Report = (key: VarsKey, severity: VarsIssue['severity'], message: string) =
 const TYPE_IDS = Object.keys(fieldTypes).map((id) => `\`${id}\``);
 const TYPE_LIST = `${TYPE_IDS.slice(0, -1).join(', ')} or ${TYPE_IDS.at(-1) ?? ''}`;
 
-function isFieldTypeId(id: string): id is FieldTypeId {
+export function isFieldTypeId(id: string): id is FieldTypeId {
 	return Object.hasOwn(fieldTypes, id);
 }
 
