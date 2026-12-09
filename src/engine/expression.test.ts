@@ -23,8 +23,13 @@ describe('parseExpression', () => {
 			filters: [
 				{ name: 'default', arg: 'x' },
 				{ name: 'upper', arg: null }
-			]
+			],
+			malformed: []
 		});
+	});
+
+	it('sets aside filter parts that do not parse', () => {
+		expect(parseExpression('HOST | default(none) | upper').malformed).toEqual(['default(none)']);
 	});
 
 	it('keeps a pipe inside a quoted argument', () => {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { templateIssues } from '../src/engine/checks.ts';
 import * as engine from '../src/engine/expression.ts';
 import { dialects, type DialectId } from '../src/engine/dialect.ts';
 import * as output from '../src/engine/output.ts';
@@ -21,6 +22,7 @@ declare function applyDialect(name: string): void;
 declare function cleanOutputLines(text: string): string;
 declare function cleanFormatting(text: string): string;
 declare function markerLeader(text: string): string;
+declare function scanTemplateForErrors(text: string): string[];
 declare function refreshGenericLeader(text: string): void;
 declare const COMMENT: string;
 declare const STRIPS_COMMENTS: boolean;
@@ -391,6 +393,41 @@ test('paste warnings match the legacy tool', async ({ page }) => {
 		);
 		return warningTemplates.map((template) => renderConfig(template, map, compiled).warnings);
 	});
+
+	expect(actual).toEqual(expected);
+});
+
+// Filter checks are new, and 1.x names only the first unsupported tag; see golden/ios-template-issues.
+const checkTemplates = [
+	...templates,
+	...expressions.map((content) => `hostname {{${content}}}\n`),
+	'a {{ X }\n',
+	'{{ A }} }}\n',
+	'x {# open\n',
+	'x #} y\n',
+	'{# a #} {# b\n',
+	'{% for v in VLANS %}\nvlan {{ v }}\n',
+	'{% if A %}\n{% else %}\n{% else %}\n{% endif %}\n',
+	'{% else %}\n',
+	'{% endif %}\n{% if A %}\n',
+	'{% if A == "x" %}\nx\n{% endif %}\n',
+	'{%  if  not A %}\n{%if A%}{%endif%}\n{% endif %}\n',
+	'{{ [] }}\n{{ [A, ] }}\n{{ [, ] }}\n{{ [A, b c] }}\n',
+	'{{ A\n}}\n',
+	'{% if A %\nx\n',
+	'{% raw %}\n{{ A }}\n',
+	'{# {% if A %} #}\n{{ B }}\n'
+];
+
+test('template checks match the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => input.map((text) => scanTemplateForErrors(text)),
+		checkTemplates
+	);
+	const actual = checkTemplates.map((text) =>
+		templateIssues(text).filter((issue) => !/^(?:Unsupported|Empty) filter /.test(issue))
+	);
 
 	expect(actual).toEqual(expected);
 });
