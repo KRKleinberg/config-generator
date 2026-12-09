@@ -67,7 +67,7 @@ export function compileSyntax(
 	};
 }
 
-// Named markers vote for ! or #, then badges break a tie; ! by default.
+/** Named markers vote for ! or #, then badges break a tie; ! by default. */
 export function markerLeader(template: string): Leader {
 	const body = stripComments(template);
 	const count = (pattern: RegExp): number => body.match(pattern)?.length ?? 0;

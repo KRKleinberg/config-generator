@@ -14,6 +14,7 @@ import { renderConfig } from '../src/engine/render.ts';
 import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 
+// Globals of the legacy config-generator.html, reachable in page.evaluate.
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
 declare function exprReferencesVars(content: string): string[];
 declare function simplifyExpression(expr: string): string;

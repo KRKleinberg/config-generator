@@ -4,10 +4,11 @@ export type DialectId = 'ios' | 'nxos' | 'eos' | 'junos' | 'generic';
 
 export interface BannerGrammar {
 	readonly start: RegExp;
+	/** A closing line, or null when the first character after the command is the delimiter. */
 	readonly delimiter: string | null;
 }
 
-// A pattern only this platform's configs contain, and how much it counts.
+/** A pattern only this platform's configs contain, and how much it counts. */
 export interface Sign {
 	readonly pattern: RegExp;
 	readonly weight: number;
@@ -17,11 +18,14 @@ export interface Dialect {
 	readonly id: DialectId;
 	readonly label: string;
 	readonly short: string;
+	/** Not tested on a device yet. */
 	readonly experimental: boolean;
 	readonly generic: boolean;
 	readonly comment: '!' | '#';
+	/** Spaces per level in the platform's running config. */
 	readonly indent: number;
 	readonly descriptionMax: number;
+	/** Commands where a mid-line leader is text, such as descriptions and keys. */
 	readonly freeform: RegExp;
 	readonly banner: BannerGrammar | null;
 	readonly signs: readonly Sign[];
@@ -136,13 +140,14 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '!',
 		indent: 4,
 		descriptionMax: Number.POSITIVE_INFINITY,
+		// Never matches.
 		freeform: /(?!)/,
 		banner: null,
 		signs: []
 	}
 };
 
-// A guess needs a clear lead, or the platform stays as chosen.
+/** A guess needs a clear lead, or the platform stays as chosen. */
 export function detectDialect(template: string): DialectId | null {
 	// Comments can quote other platforms, so only config lines count.
 	const config = stripComments(template).replace(/^[^\S\n]*[!#].*\n?/gm, '');

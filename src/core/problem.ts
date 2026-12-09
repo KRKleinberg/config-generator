@@ -1,8 +1,8 @@
 export type Severity = 'error' | 'warning' | 'info';
 
+/** Line and column are 1-based, as editors show them. */
 export interface SourceLocation {
 	readonly file: string;
-	// 1-based, as editors show them.
 	readonly line: number;
 	readonly column: number;
 }

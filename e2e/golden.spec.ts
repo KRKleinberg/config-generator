@@ -13,6 +13,7 @@ interface GoldenCase {
 	readonly values: Readonly<Record<string, string>>;
 }
 
+// Globals of the legacy config-generator.html, reachable in page.evaluate.
 declare function applyDialect(name: string, text: string): void;
 declare function rawWithIssues(template: string): { raw: string; issues: PasteWarning[] };
 declare function scanTemplateForErrors(text: string): string[];

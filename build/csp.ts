@@ -18,6 +18,7 @@ export function contentSecurityPolicy(html: string): string {
 		"base-uri 'none'",
 		"form-action 'none'",
 		"require-trusted-types-for 'script'",
+		// Svelte's own policy for building its templates; no other policy can be created.
 		'trusted-types svelte-trusted-html'
 	].join('; ');
 }
@@ -25,6 +26,7 @@ export function contentSecurityPolicy(html: string): string {
 export function addCsp(html: string): string {
 	if (!html.includes('<head>')) throw new Error('No <head> to add the CSP to');
 	const meta = `<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(html)}" />`;
+	// A CSP meta tag covers only what comes after it, so it goes first in the head.
 	return html.replace('<head>', `<head>\n\t\t${meta}`);
 }
 
