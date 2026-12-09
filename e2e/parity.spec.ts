@@ -66,6 +66,13 @@ interface LegacyRecord {
 }
 declare function deriveRecordsFromTemplate(text: string): LegacyRecord[];
 declare function assembleFromRecords(records: LegacyRecord[]): string;
+declare function disassembleFullEdit(
+	prior: LegacyRecord[],
+	text: string,
+	trimTolerant: boolean
+): LegacyRecord[];
+declare function commitSectionEdit(id: number): void;
+declare function resetSectionEdit(id: number): void;
 declare function getNamedRecords(records: LegacyRecord[]): {
 	id: number;
 	name: string;
@@ -1033,6 +1040,131 @@ test('section cards and joins match the legacy tool', async ({ page }) => {
 			};
 		});
 	});
+
+	expect(actual).toEqual(expected);
+});
+
+type Edits = [index: number, text: string][];
+
+const fullEdits: [template: string, edits: Edits, text: string, trimTolerant: boolean][] = [
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\nx\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\nx2\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A2\nx\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A2\nx2\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! B\ny\n!!! A\nx\n', false],
+	['!!! A\nx\n!!! B\ny', [], '!!! B\ny\n!!! A\nx', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\nx\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\nx\n!!! N\nn\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! A\ny\n', [], '!!! A\ny\n!!! A\nx\n', false],
+	['!!! A\nx\n!!! B\nx\n', [], '!!! C\nx\n!!! D\nx\n', false],
+	['pre\n!!! A\nx\n', [], '!!! A\nx\n', false],
+	['!!! A\nx\n', [], 'pre\n!!! A\nx\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\n\nx\n\n!!! B\ny\n', true],
+	['!!! A\nx\n!!! B\ny\n', [], '!!! A\n\nx\n\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [], '!!!!! A\nx\n!!! B\ny\n', false],
+	['!!! A\n!!! B\ny\n', [], '!!! A\n!!! B\ny\n', false],
+	['!!! A\nx\n', [], '!!! A\n   \n', false],
+	['!!! A\n\n!!! B\ny', [], '!!! C\n\n!!! B\ny', false],
+	['!!! A\nx\n!!! B\ny\n', [[0, 'x2']], '!!! A\nx2\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [[0, 'x2']], '!!! A\nx\n!!! B\ny\n', false],
+	['!!! A\nx\n!!! B\ny\n', [[1, 'y2']], '!!! C\ny2\n!!! A\nx\n', false],
+	['!!! A\nx\n!!! A\ny', [], '!!! A\ny\n!!! A\nx', false],
+	['!!! A\nx\n!!! B\nx', [], '!!! A\nx\n!!! C\nx', false]
+];
+
+const sectionEdits: [template: string, index: number, text: string][] = [
+	['!!! A\nx\n!!! B\ny\n', 0, 'x\n!!! A2\nx2'],
+	['!!! A\nx\n!!! B\ny\n', 1, '\ny\n\n'],
+	['!!! A\nx\n!!! B\ny\n', 0, 'x2'],
+	['!!! A\nx\n!!! B\ny\n', 0, '{#\n!!! Not a marker\n#}'],
+	['pre\n!!! A\nx\n', 0, 'pre\n!!!!! Important\ni'],
+	['!!! A\nx\n!!! B\ny\n', 1, 'y\n!!! A\nz'],
+	['!!! A\nx\n!!! B\ny\n', 0, '\nx\n!!! A2\nx2']
+];
+
+const resets: [template: string, text: string, index: number][] = [
+	['!!! A\nx\n!!! B\ny\n', '!!! A\nx2\n!!! N\nn\n!!! B\ny\n', 0],
+	['!!! A\nx\n!!! B\ny\n', '!!! A\nx2\n!!! N\nn\n!!! B\ny\n', 1],
+	['!!! A\nx\n!!! B\ny\n', '!!! A\nx2\n!!! N\nn\n!!! B\ny\n', 2]
+];
+
+test('edits are matched to sections exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => {
+			applyDialect('ios');
+			templateSource = null;
+			const load = (template: string, edits: [number, string][] = []): LegacyRecord[] => {
+				const records = deriveRecordsFromTemplate(canonicalizeMarkers(template));
+				for (const [index, text] of edits) {
+					const record = records[index];
+					if (record) record.override = text;
+				}
+				return records;
+			};
+			const rows = (prior: LegacyRecord[], records: LegacyRecord[]) =>
+				records.map(({ id, name, isImportant, baselineBody, override }) => {
+					const from = prior.findIndex((record) => record.id === id);
+					return [from === -1 ? null : from, name, isImportant, baselineBody, override];
+				});
+			return {
+				full: input.fullEdits.map(([template, edits, text, trimTolerant]) => {
+					const prior = load(template, edits);
+					return rows(prior, disassembleFullEdit(prior, text, trimTolerant));
+				}),
+				sections: input.sectionEdits.map(([template, index, text]) => {
+					const prior = load(template, [[index, text]]);
+					sectionRecords = prior;
+					commitSectionEdit(prior[index]?.id ?? -1);
+					return rows(prior, sectionRecords);
+				}),
+				resets: input.resets.map(([template, text, index]) => {
+					const prior = load(template);
+					sectionRecords = disassembleFullEdit(prior, text, false);
+					resetSectionEdit(sectionRecords[index]?.id ?? -1);
+					return rows(prior, sectionRecords);
+				})
+			};
+		},
+		{ fullEdits, sectionEdits, resets }
+	);
+
+	const ios = syntax.compileSyntax(dialects.ios, syntax.defaultOutputSettings);
+	const load = (template: string, edits: Edits = []) => {
+		let next = 0;
+		const newId = () => next++;
+		const records = edits.reduce(
+			(current, [index, text]) => sections.editSection(current, index, text),
+			sections.recordsFromTemplate(ios, sections.canonicalMarkers(ios, template), newId)
+		);
+		return { records, newId };
+	};
+	const rows = (prior: sections.SectionRecord[], records: sections.SectionRecord[]) =>
+		records.map(({ id, name, important, baseline, override }) => {
+			const from = prior.findIndex((record) => record.id === id);
+			return [
+				from === -1 ? null : from,
+				name,
+				important,
+				baseline?.join('\n') ?? null,
+				override?.join('\n') ?? null
+			];
+		});
+	const actual = {
+		full: fullEdits.map(([template, edits, text, trimTolerant]) => {
+			const { records, newId } = load(template, edits);
+			return rows(records, sections.matchEdit(ios, records, text, newId, trimTolerant));
+		}),
+		sections: sectionEdits.map(([template, index, text]) => {
+			const { records, newId } = load(template, [[index, text]]);
+			return rows(records, sections.commitSectionEdit(ios, records, index, newId));
+		}),
+		resets: resets.map(([template, text, index]) => {
+			const { records, newId } = load(template);
+			const edited = sections.matchEdit(ios, records, text, newId);
+			return rows(records, sections.resetSection(edited, edited[index]?.id ?? -1));
+		})
+	};
 
 	expect(actual).toEqual(expected);
 });

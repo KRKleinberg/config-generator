@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { dialects } from './dialect.ts';
 import {
 	canonicalMarkers,
+	commitSectionEdit,
+	editSection,
+	hasEdits,
 	hasMarker,
 	joinRecords,
 	joinSections,
 	markerLine,
+	matchEdit,
 	parseSections,
 	recordsFromTemplate,
+	resetSection,
 	sectionCards,
 	type SectionRecord
 } from './sections.ts';
@@ -156,5 +161,129 @@ describe('sectionCards', () => {
 			['A', 'x', false],
 			['B', 'z', true]
 		]);
+	});
+});
+
+describe('matchEdit', () => {
+	const rows = (records: SectionRecord[]) =>
+		records.map(({ id, name, override }) => [id, name, override?.join('\n') ?? null]);
+	const match = (template: string, text: string, trimTolerant = false) => {
+		const newId = counter();
+		return rows(
+			matchEdit(ios, recordsFromTemplate(ios, template, newId), text, newId, trimTolerant)
+		);
+	};
+
+	it('keeps the records of unchanged, renamed and edited sections', () => {
+		expect(
+			match('!!! A\nx\n!!! B\ny\n!!! C\nz', '!!! A\nx\n!!! B2\ny\n!!! C\nz2\n!!! D\nw')
+		).toEqual([
+			[0, 'A', null],
+			[1, 'B2', null],
+			[2, 'C', 'z2'],
+			[3, 'D', 'w']
+		]);
+	});
+
+	it('matches unchanged sections before names', () => {
+		expect(match('!!! A\nx\n!!! A\ny', '!!! A\ny\n!!! A\nx')).toEqual([
+			[1, 'A', null],
+			[0, 'A', null]
+		]);
+	});
+
+	it('keeps a renamed record when no other unmatched record has its body', () => {
+		expect(match('!!! A\nx\n!!! B\nx', '!!! A\nx\n!!! C\nx')).toEqual([
+			[0, 'A', null],
+			[1, 'C', null]
+		]);
+	});
+
+	it('gives a rename a new record when its body is not unique', () => {
+		expect(match('!!! A\nx\n!!! B\nx', '!!! C\nx')).toEqual([[2, 'C', 'x']]);
+	});
+
+	it('reads moving the last section as no edit', () => {
+		expect(match('!!! A\nx\n!!! B\ny\n', '!!! B\ny\n!!! A\nx\n')).toEqual([
+			[1, 'B', null],
+			[0, 'A', null]
+		]);
+	});
+
+	it('ignores blank edge lines only when asked', () => {
+		expect(match('!!! A\nx\n!!! B\ny', '!!! A\n\nx\n\n!!! B\ny', true)).toEqual([
+			[0, 'A', null],
+			[1, 'B', null]
+		]);
+		expect(match('!!! A\nx\n!!! B\ny', '!!! A\n\nx\n\n!!! B\ny')[0]).toEqual([0, 'A', '\nx\n']);
+	});
+});
+
+describe('section edits', () => {
+	const names = (records: SectionRecord[]) => records.map(({ id, name }) => [id, name]);
+
+	it('splits a section at a typed marker', () => {
+		const newId = counter();
+		const records = editSection(
+			recordsFromTemplate(ios, '!!! A\nx\n!!! B\ny', newId),
+			0,
+			'x\n!!! A2\nx2'
+		);
+
+		expect(names(commitSectionEdit(ios, records, 0, newId))).toEqual([
+			[0, 'A'],
+			[2, 'A2'],
+			[1, 'B']
+		]);
+	});
+
+	it('ignores blank edge lines when a split matches the rest', () => {
+		const newId = counter();
+		const records = editSection(
+			recordsFromTemplate(ios, '!!! A\nx\n!!! B\ny', newId),
+			0,
+			'\nx\n!!! A2'
+		);
+
+		expect(
+			commitSectionEdit(ios, records, 0, newId).map(({ name, override }) => [name, override])
+		).toEqual([
+			['A', null],
+			['A2', []],
+			['B', null]
+		]);
+	});
+
+	it('drops an edit that only changes blank edge lines', () => {
+		const newId = counter();
+		const records = editSection(recordsFromTemplate(ios, '!!! A\nx', newId), 0, '\nx\n\n');
+
+		expect(commitSectionEdit(ios, records, 0, newId)[0]?.override).toBeNull();
+	});
+
+	it('resets an edit, or removes a section an edit added', () => {
+		const newId = counter();
+		const records = matchEdit(
+			ios,
+			recordsFromTemplate(ios, '!!! A\nx', newId),
+			'!!! A\nx2\n!!! N\nn',
+			newId
+		);
+
+		expect(resetSection(records, 0).map(({ name, override }) => [name, override])).toEqual([
+			['A', null],
+			['N', ['n']]
+		]);
+		expect(names(resetSection(records, 1))).toEqual([[0, 'A']]);
+	});
+
+	it('sees edits in bodies, names and order', () => {
+		const template = '!!! A\n!!! B\nx';
+		const newId = counter();
+		const records = recordsFromTemplate(ios, template, newId);
+
+		expect(hasEdits(ios, records, template)).toBe(false);
+		expect(hasEdits(ios, editSection(records, 1, 'x'), template)).toBe(true);
+		expect(hasEdits(ios, matchEdit(ios, records, '!!! A\n!!! C\nx', newId), template)).toBe(true);
 	});
 });
