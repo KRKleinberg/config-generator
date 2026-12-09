@@ -9,6 +9,11 @@ import {
 	type DialectId
 } from '../src/engine/dialect.ts';
 import * as engine from '../src/engine/expression.ts';
+import {
+	fieldError as engineFieldError,
+	fieldTypes,
+	type FieldTypeId
+} from '../src/engine/fields.ts';
 import * as output from '../src/engine/output.ts';
 import { renderConfig } from '../src/engine/render.ts';
 import * as syntax from '../src/engine/syntax.ts';
@@ -31,6 +36,17 @@ declare function cleanFormatting(text: string): string;
 declare function markerLeader(text: string): string;
 declare function scanTemplateForErrors(text: string): string[];
 declare function detectDialect(text: string): string | null;
+declare const FIELD_TYPES: Record<string, { test: (value: string) => boolean }>;
+declare function fieldError(
+	value: string,
+	config: {
+		type: string | null;
+		range: number[] | null;
+		compiledRegex: RegExp | null;
+		error: string | null;
+		choices: string[] | null;
+	}
+): string;
 declare function parseINI(text: string, errors: string[]): Record<string, Record<string, unknown>>;
 declare function refreshGenericLeader(text: string): void;
 declare const COMMENT: string;
@@ -568,4 +584,89 @@ test('vars files are read exactly as in the legacy tool', async ({ page }) => {
 			errors: errors.filter((error) => parseStep.test(error))
 		}))
 	);
+});
+
+const fieldValues = [
+	'',
+	' ',
+	'0',
+	'1',
+	'007',
+	'4094',
+	'4095',
+	'-1',
+	'1.5',
+	' 10 ',
+	'1e3',
+	'\u{663}',
+	'10.0.0.1',
+	'10.0.0.01',
+	'256.0.0.1',
+	'10.0.0',
+	'10.0.0.1.2',
+	'0.0.0.0',
+	'255.255.255.255',
+	'255.255.255.0',
+	'255.255.254.0',
+	'255.0.255.0',
+	'128.0.0.0',
+	'0.0.0.255',
+	'0.0.1.255',
+	'0.255.0.255',
+	'127.255.255.255',
+	'sw-01',
+	'Sw_1',
+	'1sw',
+	'sw-',
+	'sw.lab',
+	'a',
+	`s${'w'.repeat(62)}`,
+	`s${'w'.repeat(63)}`
+];
+const fieldRules = [
+	{ type: 'int', range: null, regex: null, error: null, choices: null },
+	{ type: 'int', range: [10, 4000], regex: null, error: null, choices: null },
+	{ type: 'vlan', range: null, regex: null, error: null, choices: null },
+	{ type: 'vlan', range: [2, 1000], regex: null, error: 'Pick a user VLAN', choices: null },
+	{ type: 'vlan', range: [2, 1000], regex: null, error: null, choices: null },
+	{ type: 'ipv4', range: null, regex: '^10\\.', error: null, choices: null },
+	{ type: 'mask', range: null, regex: null, error: null, choices: null },
+	{ type: 'wildcard', range: null, regex: null, error: null, choices: null },
+	{ type: 'hostname', range: null, regex: null, error: null, choices: null },
+	{ type: null, range: null, regex: '^\\d{1,3}$', error: null, choices: null },
+	{ type: null, range: null, regex: '^\\d{1,3}$', error: 'Three digits at most', choices: null },
+	{ type: 'int', range: [1, 9], regex: '^0', error: null, choices: ['a', 'b'] }
+] as const;
+
+test('field values are checked exactly as in the legacy tool', async ({ page }) => {
+	const types = Object.keys(fieldTypes) as FieldTypeId[];
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		({ values, rules, types }) => ({
+			tests: types.map((type) => values.map((value) => FIELD_TYPES[type]?.test(value))),
+			errors: rules.map(({ type, range, regex, error, choices }) =>
+				values.map((value) =>
+					fieldError(value, {
+						type,
+						range: range ? [...range] : null,
+						compiledRegex: regex === null ? null : new RegExp(regex),
+						error,
+						choices: choices ? [...choices] : null
+					})
+				)
+			)
+		}),
+		{ values: fieldValues, rules: fieldRules, types }
+	);
+
+	expect({
+		tests: types.map((type) => fieldValues.map((value) => fieldTypes[type].test(value))),
+		errors: fieldRules.map(({ regex, ...rules }) =>
+			fieldValues.map(
+				(value) =>
+					engineFieldError(value, { ...rules, regex: regex === null ? null : new RegExp(regex) }) ??
+					''
+			)
+		)
+	}).toEqual(expected);
 });
