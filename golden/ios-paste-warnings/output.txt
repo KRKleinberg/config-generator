@@ -1,0 +1,20 @@
+hostname sw-lab-05
+!
+interface GigabitEthernet1/0/48
+description Uplink to core switch
+no shutdown
+!
+interface GigabitEthernet1/0/1
+description Desk 1? check the patch panel
+switchport voice vlan 20
+{% elif DATA_VLAN %}
+switchport access vlan 10
+!
+snmp-server location Lab Café, floor 2
+logging host {{ LOG HOST }}
+!
+banner motd ^
+Authorized users only. Log out with ^D.
+^
+banner exec #
+Welcome to sw-lab-05

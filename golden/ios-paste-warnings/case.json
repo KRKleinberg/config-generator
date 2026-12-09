@@ -1,0 +1,12 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-lab-05",
+		"UPLINK": "GigabitEthernet1/0/48\t",
+		"UPLINK_DESC": "Uplink to core\u00a0switch",
+		"VOICE_VLAN": "20",
+		"DATA_VLAN": "10",
+		"SITE": "Lab Caf\u00e9, floor 2",
+		"MOTD": "Authorized users only. Log out with ^D."
+	}
+}
