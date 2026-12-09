@@ -13,6 +13,7 @@ import * as output from '../src/engine/output.ts';
 import { renderConfig } from '../src/engine/render.ts';
 import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
+import { parseVarsFile } from '../src/engine/vars.ts';
 
 // Globals of the legacy config-generator.html, reachable in page.evaluate.
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
@@ -30,6 +31,7 @@ declare function cleanFormatting(text: string): string;
 declare function markerLeader(text: string): string;
 declare function scanTemplateForErrors(text: string): string[];
 declare function detectDialect(text: string): string | null;
+declare function parseINI(text: string, errors: string[]): Record<string, Record<string, unknown>>;
 declare function refreshGenericLeader(text: string): void;
 declare const COMMENT: string;
 declare const STRIPS_COMMENTS: boolean;
@@ -481,4 +483,89 @@ test('the platform is detected exactly as in the legacy tool', async ({ page }) 
 	);
 
 	expect(detectTemplates.map((text) => detectPlatform(text))).toEqual(expected);
+});
+
+const varsFiles = [
+	'',
+	[
+		'# Access switch',
+		'[HOSTNAME]',
+		'description = Device name, as in the CMDB',
+		'placeholder = sw-lab-01',
+		'type = hostname',
+		'category = Identity',
+		'',
+		'[MGMT_VLAN]',
+		'type = vlan',
+		'range = 2-4094',
+		'default = 10',
+		'category = Management',
+		'',
+		'[LOG_HOST]',
+		'description = "Syslog server # optional"',
+		'required = false',
+		"regex = '^#?\\d+$'",
+		'error = Enter digits # shown under the field',
+		'',
+		'[DOMAIN]',
+		'choices = [corp.example, lab.example]',
+		'group = dns',
+		'requires = [LOG_HOST, HOSTNAME]',
+		'secret = true',
+		''
+	].join('\n'),
+	'label = x\ntype = int\n[A]\ndescription = x\n',
+	'[A]\nlabel = x\nDescription = x\nA: x\n= x\n[B\n',
+	'[A]\ntype = int\ntype = vlan\ndefault = 1\ndefault =\n',
+	"[A]\nerror = \"x\nplaceholder = '\nregex = \"x'\ndescription = 'x'\n",
+	'[bad name]\n[-x]\n[ ]\n[  A.b-c  ]\n[x y] # z\n[x y]\n',
+	'[A]\ntype = int\n[B]\n[A]\ndefault = 1\n[C]\n[C]\n',
+	'[A]\r\ndescription = Port "#1" uplink # note\r\nplaceholder = Don\'t # x\r\ndefault = 1\r\n[B]\r\n',
+	'  [A]  \n\tdefault\t=\t1\t\n# [B]\n  # x\ndescription = a # b # c\n',
+	'[A]\ndescription = "a" "b"\nplaceholder = \'a\' or \'b\'\ndefault = "a#b" #c\n'
+];
+
+test('vars files are read exactly as in the legacy tool', async ({ page }) => {
+	const keys = [
+		'category',
+		'description',
+		'placeholder',
+		'default',
+		'group',
+		'type',
+		'regex',
+		'error'
+	] as const;
+	const parseStep =
+		/^Line \d+: (?:Invalid variable name|`\w+` appears before|Unrecognized|Duplicate key|Unbalanced quotes|Duplicate variable name)/;
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		({ files, keys }) =>
+			files.map((text) => {
+				const errors: string[] = [];
+				const fields = Object.entries(parseINI(text, errors)).map(([name, def]) => [
+					name,
+					...keys.map((key) => def[key] ?? '')
+				]);
+				return { fields, errors };
+			}),
+		{ files: varsFiles, keys }
+	);
+
+	const actual = varsFiles.map((text) => {
+		const { entries, issues } = parseVarsFile(text);
+		return {
+			fields: [...entries.values()].map(({ name, settings }) => [
+				name,
+				...keys.map((key) => settings.get(key)?.value ?? '')
+			]),
+			errors: issues.map(({ line, message }) => `Line ${String(line)}: ${message}`)
+		};
+	});
+	expect(actual).toEqual(
+		expected.map(({ fields, errors }) => ({
+			fields,
+			errors: errors.filter((error) => parseStep.test(error))
+		}))
+	);
 });
