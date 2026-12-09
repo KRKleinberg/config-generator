@@ -1,0 +1,10 @@
+Unpaired `{# #}` comment
+Unbalanced `{{ }}`
+Unsupported tag `{% for %}`
+Unsupported tag `{% endfor %}`
+Unsupported tag `{% elif %}`
+Unsupported filter `uppr` in `{{ HOSTNAME | uppr }}`
+Unsupported filter `default(none)` in `{{ UPLINK_DESC | default(none) }}`
+`{{ }}` split across lines
+Unsupported condition `{% if VOICE_VLAN == '20' %}`
+`{% endif %}` without a matching `{% if %}`

@@ -1,0 +1,18 @@
+!!! Base
+hostname {{ HOSTNAME | uppr }}
+{# Site defaults, see the wiki
+!
+{% for vlan in VLANS %}
+vlan {{ vlan }}
+{% endfor %}
+!
+!!! Uplink
+interface {{ UPLINK }}
+ description {{ UPLINK_DESC | default(none) }}
+{% if VOICE_VLAN == '20' %}
+ switchport voice vlan {{ VOICE_VLAN }}
+{% elif DATA_VLAN %}
+ switchport access vlan {{ DATA_VLAN }}
+{% endif %}
+{% endif %}
+ntp server {{ NTP_SERVER }
