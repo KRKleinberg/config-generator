@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildFields, fieldError, fieldTypes, readVarsFile, type FieldRules } from './fields.ts';
+import {
+	buildFields,
+	fieldError,
+	fieldTypes,
+	readVarsFile,
+	withTemplateFields,
+	type FieldRules
+} from './fields.ts';
 import { parseVarsFile } from './vars.ts';
 
 const rules = (overrides: Partial<FieldRules>): FieldRules => ({
@@ -183,5 +190,31 @@ describe('readVarsFile', () => {
 		const { issues } = readVarsFile('[A]\ntype = ip\nlabel = x\n[B]\n[B]\n');
 
 		expect(issues.map(({ line }) => line)).toEqual([2, 3, 5]);
+	});
+});
+
+describe('withTemplateFields', () => {
+	it('adds optional fields for the variables a vars file leaves out', () => {
+		const { fields } = readVarsFile('[HOST]\ntype = hostname\n[UNUSED]\n');
+		const form = withTemplateFields(fields, '{{ VLAN }} {{ HOST }}');
+
+		expect([...form.keys()]).toEqual(['HOST', 'UNUSED', 'VLAN']);
+		expect(form.get('HOST')).toBe(fields.get('HOST'));
+		expect(form.get('VLAN')).toMatchObject({
+			category: 'Auto-detected',
+			description: 'Found in template but not in vars file',
+			required: false
+		});
+	});
+
+	it('makes every variable a required field without a vars file', () => {
+		const form = withTemplateFields(new Map(), '{% if B %}{{ A }}{% endif %}');
+
+		expect(
+			[...form.values()].map(({ name, category, required }) => [name, category, required])
+		).toEqual([
+			['B', '', true],
+			['A', '', true]
+		]);
 	});
 });

@@ -1,3 +1,4 @@
+import { templateVariables } from './template.ts';
 import {
 	inlineList,
 	parseVarsFile,
@@ -365,4 +366,36 @@ export function readVarsFile(text: string): Fields {
 	const file = parseVarsFile(text);
 	const { fields, issues } = buildFields(file);
 	return { fields, issues: [...file.issues, ...issues].toSorted((a, b) => a.line - b.line) };
+}
+
+// The vars file defines the form, so variables it misses are optional, under their own heading.
+function detectedField(name: string, besideFile: boolean): Field {
+	return {
+		name,
+		category: besideFile ? 'Auto-detected' : '',
+		description: besideFile ? 'Found in template but not in vars file' : '',
+		placeholder: '',
+		default: '',
+		required: !besideFile,
+		group: null,
+		requires: null,
+		secret: false,
+		type: null,
+		range: null,
+		regex: null,
+		error: null,
+		choices: null
+	};
+}
+
+/** The vars file's fields, then one for each template variable the file leaves out. */
+export function withTemplateFields(
+	fields: ReadonlyMap<string, Field>,
+	template: string
+): Map<string, Field> {
+	const form = new Map(fields);
+	for (const name of templateVariables(template)) {
+		if (!form.has(name)) form.set(name, detectedField(name, fields.size > 0));
+	}
+	return form;
 }
