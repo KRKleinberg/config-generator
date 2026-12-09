@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveConditionals, stripComments } from './template.ts';
+import { resolveConditionals, stripComments, templateVariables } from './template.ts';
 
 const values = new Map([
 	['A', 'a'],
@@ -65,5 +65,23 @@ describe('resolveConditionals', () => {
 	it('resolves past 50 levels of nesting', () => {
 		const template = '{% if A %}'.repeat(60) + 'x' + '{% endif %}'.repeat(60);
 		expect(resolveConditionals(template, values)).toBe('x');
+	});
+});
+
+describe('templateVariables', () => {
+	it('lists each variable once, in order of first use', () => {
+		expect(
+			templateVariables(
+				'{% if SNMP %}\nsnmp {{ COMMUNITY }} {{ HOST | upper }}\n{% endif %}\n{{ [HOST, SITE] | join }}\n'
+			)
+		).toEqual(['SNMP', 'COMMUNITY', 'HOST', 'SITE']);
+	});
+
+	it('skips comments and anything that is not a variable', () => {
+		expect(
+			templateVariables(
+				'{# {{ OLD }} #}\n{{ not a var }} {% if .x %}{% if A and B %}{% if not C %}'
+			)
+		).toEqual(['C']);
 	});
 });

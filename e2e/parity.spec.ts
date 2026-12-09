@@ -13,6 +13,7 @@ import {
 	fieldError as engineFieldError,
 	fieldTypes,
 	readVarsFile,
+	withTemplateFields,
 	type FieldTypeId
 } from '../src/engine/fields.ts';
 import * as output from '../src/engine/output.ts';
@@ -50,6 +51,17 @@ declare function fieldError(
 ): string;
 declare function parseINI(text: string, errors: string[]): Record<string, Record<string, unknown>>;
 declare function refreshGenericLeader(text: string): void;
+declare function canonicalizeMarkers(text: string): string;
+declare function deriveRecordsFromTemplate(text: string): unknown[];
+declare function autoDetectVars(): void;
+declare global {
+	// Legacy state the detection test sets before it calls autoDetectVars.
+	let templateSource: string | null;
+	let originalTemplateSource: string | null;
+	let sectionRecords: unknown[];
+	let varsFromFile: Record<string, Record<string, unknown>>;
+	let variableDefs: Record<string, Record<string, unknown>>;
+}
 declare const COMMENT: string;
 declare const STRIPS_COMMENTS: boolean;
 declare const STRIPS_INDENT: boolean;
@@ -773,4 +785,76 @@ test('vars files are checked exactly as in the legacy tool', async ({ page }) =>
 		};
 	});
 	expect(actual).toEqual(expected);
+});
+
+const detectionFiles = ['', '[HOST]\ntype = hostname\n[UNUSED]\ncategory = Spare\nsecret = true\n'];
+
+const detectionTemplates = [
+	...templates,
+	...expressions.map((expression) => `{{${expression}}}`),
+	'',
+	'hostname {{ HOST }}\n',
+	'{% if SNMP %}\nsnmp {{ COMMUNITY }}\n{% endif %}\nhostname {{ HOST }}\n',
+	'{{ A }}{{A}}{{ A | upper }}{% if A %}{% endif %}',
+	'{{ [HOST, A, HOST] | join }}',
+	'{# {{ OLD }} #}\n{{ NEW }}\n',
+	'{{ HOST }\n}}\n',
+	'{% if .x %}{% if -y %}{% if not %}{% if not not %}',
+	'{{ 2 }}{{ 1 }}{{ HOST }}'
+];
+
+test('template variables are detected exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		({ files, templates }) =>
+			files.flatMap((file) =>
+				templates.map((template) => {
+					varsFromFile = file === '' ? {} : parseINI(file, []);
+					templateSource = canonicalizeMarkers(template);
+					originalTemplateSource = templateSource;
+					sectionRecords = deriveRecordsFromTemplate(templateSource);
+					autoDetectVars();
+					return Object.entries(variableDefs).map(([name, field]) => [
+						name,
+						field['category'],
+						field['description'],
+						field['placeholder'],
+						field['default'],
+						field['required'],
+						field['group'],
+						field['requires'],
+						field['secret'],
+						field['type'],
+						field['range'],
+						field['error'],
+						field['choices']
+					]);
+				})
+			),
+		{ files: detectionFiles, templates: detectionTemplates }
+	);
+
+	const actual = detectionFiles.flatMap((file) =>
+		detectionTemplates.map((template) =>
+			[...withTemplateFields(readVarsFile(file).fields, template).values()].map((field) => [
+				field.name,
+				field.category,
+				field.description,
+				field.placeholder,
+				field.default,
+				field.required,
+				field.group,
+				field.requires,
+				field.secret,
+				field.type,
+				field.range,
+				field.error,
+				field.choices
+			])
+		)
+	);
+	// By name: 1.x puts number-like names first and condition-only ones last; the engine keeps first use.
+	const byName = (rows: unknown[][][]): unknown[][][] =>
+		rows.map((fields) => fields.toSorted(([a], [b]) => String(a).localeCompare(String(b))));
+	expect(byName(actual)).toEqual(byName(expected));
 });

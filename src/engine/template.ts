@@ -1,4 +1,4 @@
-import type { Values } from './expression.ts';
+import { EXPRESSION_RE, expressionVariables, VAR_NAME_RE, type Values } from './expression.ts';
 
 const COMMENT_LINES_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)/gm;
 const COMMENT_RE = /\{#[\s\S]*?#\}/g;
@@ -9,10 +9,24 @@ const IF_ELSE_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
 const IF_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
+// Expressions and conditions in one pass, so names come out in the order they are first used.
+const VARIABLE_USE_RE = new RegExp(
+	String.raw`${EXPRESSION_RE.source}|\{%\s*if\s+(?:not\s+)?([\w.-]+)\s*%\}`,
+	'g'
+);
 
 export function stripComments(template: string): string {
 	// Whole-line comments go with their newline, so they leave no blank line.
 	return template.replace(COMMENT_LINES_RE, '').replace(COMMENT_RE, '');
+}
+
+export function templateVariables(template: string): string[] {
+	const names = new Set<string>();
+	for (const [, expression, condition = ''] of stripComments(template).matchAll(VARIABLE_USE_RE)) {
+		const used = expression === undefined ? [condition] : expressionVariables(expression);
+		for (const name of used) if (VAR_NAME_RE.test(name)) names.add(name);
+	}
+	return [...names];
 }
 
 // "\n" is tags on lines of their own; "\n\n" holds one typed blank line.
