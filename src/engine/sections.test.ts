@@ -3,14 +3,24 @@ import { dialects } from './dialect.ts';
 import {
 	canonicalMarkers,
 	hasMarker,
+	joinRecords,
 	joinSections,
 	markerLine,
-	parseSections
+	parseSections,
+	recordsFromTemplate,
+	sectionCards,
+	type SectionRecord
 } from './sections.ts';
 import { compileSyntax, defaultOutputSettings } from './syntax.ts';
 
 const ios = compileSyntax(dialects.ios, defaultOutputSettings);
 const hash = compileSyntax(dialects.generic, defaultOutputSettings, '#');
+const counter = (): (() => number) => {
+	let next = 0;
+	return () => next++;
+};
+const edit = (records: SectionRecord[], index: number, text: string): SectionRecord[] =>
+	records.map((record, i) => (i === index ? { ...record, override: text.split('\n') } : record));
 const keepBadges = compileSyntax(dialects.ios, { ...defaultOutputSettings, stripBadges: false });
 
 describe('parseSections', () => {
@@ -100,5 +110,51 @@ describe('joinSections', () => {
 		]) {
 			expect(joinSections(ios, parseSections(ios, template))).toBe(template);
 		}
+	});
+});
+
+describe('records', () => {
+	it('starts each section unedited, with a new id', () => {
+		expect(recordsFromTemplate(ios, 'pre\n!!! A\nx', counter())).toEqual([
+			{ id: 0, name: null, important: false, baseline: ['pre'], override: null },
+			{ id: 1, name: 'A', important: false, baseline: ['x'], override: null }
+		]);
+	});
+
+	it('joins edited sections in place', () => {
+		const records = recordsFromTemplate(ios, '!!! A\n!!! B\nx\n!!! C\ny', counter());
+
+		expect(joinRecords(ios, records)).toBe('!!! A\n!!! B\nx\n!!! C\ny');
+		expect(joinRecords(ios, edit(records, 1, 'x2\nx3'))).toBe('!!! A\n!!! B\nx2\nx3\n!!! C\ny');
+	});
+});
+
+describe('sectionCards', () => {
+	const cards = (template: string, records = recordsFromTemplate(ios, template, counter())) =>
+		sectionCards(ios, records).map(({ name, body, edited }) => [name, body, edited]);
+
+	it('numbers repeated names and skips empty sections', () => {
+		expect(cards('!!! A\n\n  x\n\n!!! B\n  \n!!! A\ny\n')).toEqual([
+			['A', '  x', false],
+			['A (2)', 'y', false]
+		]);
+	});
+
+	it('shows Setup only when it holds more than comments and badges', () => {
+		expect(cards('{# note #}\n!NOTE: x\n!!! A\ny').map(([name]) => name)).toEqual(['A']);
+		expect(cards('hostname a\n!!! A\ny').map(([name]) => name)).toEqual(['Setup', 'A']);
+	});
+
+	it('shows no cards without a named section', () => {
+		expect(cards('hostname a\n!!! Empty\n')).toEqual([]);
+	});
+
+	it('marks edited sections', () => {
+		const records = recordsFromTemplate(ios, '!!! A\nx\n!!! B\ny', counter());
+
+		expect(cards('', edit(records, 1, 'z'))).toEqual([
+			['A', 'x', false],
+			['B', 'z', true]
+		]);
 	});
 });

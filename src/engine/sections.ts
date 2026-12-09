@@ -1,11 +1,33 @@
 import { bannerCloses, bannerStart, stripBadges } from './output.ts';
 import type { Syntax } from './syntax.ts';
+import { stripComments } from './template.ts';
 
 export interface Section {
 	/** null for the lines before the first marker. */
 	readonly name: string | null;
 	readonly important: boolean;
 	readonly lines: readonly string[];
+}
+
+export interface SectionRecord {
+	readonly id: number;
+	readonly name: string | null;
+	readonly important: boolean;
+	/** The lines as loaded; null for a section an edit added. */
+	readonly baseline: readonly string[] | null;
+	/** null until the section is edited. */
+	readonly override: readonly string[] | null;
+}
+
+export interface SectionCard {
+	readonly id: number;
+	/** Numbered when the name repeats, so each card reads differently. */
+	readonly name: string;
+	readonly important: boolean;
+	readonly body: string;
+	readonly edited: boolean;
+	/** The lines before the first marker. */
+	readonly setup: boolean;
 }
 
 interface Marker {
@@ -95,4 +117,63 @@ export function joinSections(syntax: Syntax, sections: readonly Section[]): stri
 			name === null ? lines : [markerLine(syntax, name, important), ...lines]
 		)
 		.join('\n');
+}
+
+export function recordsFromTemplate(
+	syntax: Syntax,
+	template: string,
+	newId: () => number
+): SectionRecord[] {
+	return parseSections(syntax, template).map(({ name, important, lines }) => ({
+		id: newId(),
+		name,
+		important,
+		baseline: lines,
+		override: null
+	}));
+}
+
+export function recordLines({ baseline, override }: SectionRecord): readonly string[] {
+	return override ?? baseline ?? [];
+}
+
+export function joinRecords(syntax: Syntax, records: readonly SectionRecord[]): string {
+	return joinSections(
+		syntax,
+		records.map((record) => ({ ...record, lines: recordLines(record) }))
+	);
+}
+
+function trimBlankEdges(text: string): string {
+	return text.replace(/^\n+/, '').replace(/\n+$/, '');
+}
+
+export function sectionCards(syntax: Syntax, records: readonly SectionRecord[]): SectionCard[] {
+	const cards: SectionCard[] = [];
+	const seen = new Map<string, number>();
+	for (const record of records) {
+		const { id, name, important } = record;
+		const body = trimBlankEdges(recordLines(record).join('\n'));
+		const edited = record.override !== null;
+		if (name === null) {
+			// Setup gets a card so copying section by section can't skip it.
+			if (stripComments(body).replace(syntax.badge, '').trim()) {
+				cards.push({ id, name: 'Setup', important: false, body, edited, setup: true });
+			}
+			continue;
+		}
+		if (!body.trim()) continue;
+		const count = (seen.get(name) ?? 0) + 1;
+		seen.set(name, count);
+		cards.push({
+			id,
+			name: count > 1 ? `${name} (${String(count)})` : name,
+			important,
+			body,
+			edited,
+			setup: false
+		});
+	}
+	// Without a named section the template counts as sectionless, so it shows whole.
+	return cards.some(({ setup }) => !setup) ? cards : [];
 }
