@@ -18,6 +18,7 @@ import {
 } from '../src/engine/fields.ts';
 import * as output from '../src/engine/output.ts';
 import { renderConfig } from '../src/engine/render.ts';
+import * as sections from '../src/engine/sections.ts';
 import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 import { parseVarsFile } from '../src/engine/vars.ts';
@@ -52,6 +53,10 @@ declare function fieldError(
 declare function parseINI(text: string, errors: string[]): Record<string, Record<string, unknown>>;
 declare function refreshGenericLeader(text: string): void;
 declare function canonicalizeMarkers(text: string): string;
+declare function parseSections(
+	text: string
+): { name: string | null; isImportant: boolean; body: string }[];
+declare function containsSectionMarker(text: string): boolean;
 declare function deriveRecordsFromTemplate(text: string): unknown[];
 declare function autoDetectVars(): void;
 declare global {
@@ -857,4 +862,77 @@ test('template variables are detected exactly as in the legacy tool', async ({ p
 	const byName = (rows: unknown[][][]): unknown[][][] =>
 		rows.map((fields) => fields.toSorted(([a], [b]) => String(a).localeCompare(String(b))));
 	expect(byName(actual)).toEqual(byName(expected));
+});
+
+const sectionTemplates = [
+	'',
+	'hostname a\n',
+	'!!! A\nx\n!!! B\ny\n',
+	'### A\nx\n### B\ny\n',
+	'!!!!! Important\nx\n!!!! Four\ny\n!!!!!!!! Eight\n',
+	'!!!   Spaced name   \nx\n',
+	'!!!\n!!! !\n!!!! !x\n!!!!!\n',
+	'pre\n{{ X }}\n!!! A\n',
+	'!!! A\n!!! B\nx',
+	'!!! A\r\nx\r\n',
+	'  !!! Indented\n',
+	'{# !!! inline #}\n{#\n!!! Hidden\n#}\n!!! Shown\n',
+	'{# a #} !!! after a comment\n',
+	'x {# open\n!!! In a comment\nclose #} !!! B\n!!! C\n{# x #}\n',
+	'{% if A %}\n!!! Conditional\n{% endif %}\n',
+	'!!! A !NOTE: badge\nx\n',
+	'banner motd ^\n!!! In banner\n^\n!!! After\n',
+	'banner motd ^C\n!!! In banner\n^C\n!!! After\n',
+	'banner login ^ !NOTE: x\n!!! In\n^ !END: y\n!!! Out\n',
+	'banner login ^Hi^\n!!! After\n',
+	'banner motd ^\n!!! Never closes\n',
+	'banner exec #\n!!! A\n#\n!!! B\n',
+	'banner motd\n!!! A\nEOF\n!!! B\n',
+	'banner motd\n### A\nEOF\n### B\n',
+	'set system login message "x"\n### Junos\n',
+	'{#\n!!! Hidden\n#}\n',
+	'banner motd ^\n!!!   In  banner\n^\n',
+	'banner motd ^\ntext\n!!! Closing ^\n!!! B\n',
+	'banner motd ^\nbanner exec #\n^\n!!! A\n#\n',
+	'{# banner motd ^ #}\n!!! A\n^\n!!! B\n',
+	'{# note #}banner motd ^\n!!! A\n^\n!!! B\n',
+	'banner motd !NOTE: set later\n!!! A\nx\n'
+];
+
+test('sections and markers are read exactly as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) =>
+			input.setups.flatMap(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return input.sectionTemplates.map((template) => ({
+					sections: parseSections(template).map(({ name, isImportant, body }) => [
+						name,
+						isImportant,
+						body
+					]),
+					canonical: canonicalizeMarkers(template),
+					hasMarker: containsSectionMarker(template)
+				}));
+			}),
+		{ setups, sectionTemplates }
+	);
+
+	const actual = setups.flatMap(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return sectionTemplates.map((template) => ({
+			sections: sections
+				.parseSections(compiled, template)
+				.map(({ name, important, lines }) => [name, important, lines.join('\n')]),
+			canonical: sections.canonicalMarkers(compiled, template),
+			hasMarker: sections.hasMarker(compiled, template)
+		}));
+	});
+
+	expect(actual).toEqual(expected);
 });
