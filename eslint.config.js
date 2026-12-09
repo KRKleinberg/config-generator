@@ -38,7 +38,11 @@ export default defineConfig([
 		languageOptions: { parserOptions: { parser: tseslint.parser, svelteConfig } }
 	},
 	{
-		rules: { 'no-console': 'error' }
+		rules: {
+			'no-console': 'error',
+			// Keeps event handlers like onclick={() => toggle(part)} on one line.
+			'@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }]
+		}
 	},
 	{
 		files: ['src/core/log.ts'],

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -57,4 +57,67 @@ test('the workbench fills a wide window without scrolling', async ({ page }) => 
 	expect(statusBar && statusBar.y + statusBar.height).toBe(size.height);
 	await expect(page.locator('html')).toHaveJSProperty('scrollHeight', size.height);
 	await expect(page.locator('html')).toHaveJSProperty('scrollWidth', size.width);
+});
+
+function sideBar(page: Page, name: 'Primary Side Bar' | 'Secondary Side Bar') {
+	return {
+		part: page.getByRole('complementary', { name, exact: true }),
+		button: page.getByRole('button', { name, exact: true })
+	};
+}
+
+test.describe('side bars that do not fit beside the config', () => {
+	const narrow = { width: 1000, height: 800 };
+
+	test('fold the least recently used first and come back when there is room', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await secondary.button.click();
+
+		await page.setViewportSize(narrow);
+		await expect(primary.part).toBeHidden();
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
+		await expect(secondary.part).toBeVisible();
+		expect((await page.getByRole('main').boundingBox())?.width).toBeGreaterThanOrEqual(480);
+
+		await page.setViewportSize(size);
+		await expect(primary.part).toBeVisible();
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	test('stay when used last', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await secondary.button.click();
+		await primary.part.click();
+
+		await page.setViewportSize(narrow);
+		await expect(primary.part).toBeVisible();
+		await expect(secondary.part).toBeHidden();
+	});
+
+	test('swap when the folded one is opened', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await page.setViewportSize(narrow);
+		await secondary.button.click();
+		await expect(primary.part).toBeHidden();
+
+		await primary.button.click();
+		await expect(primary.part).toBeVisible();
+		await expect(secondary.part).toBeHidden();
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
+	});
+
+	test('come back when the other one closes', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await page.setViewportSize(narrow);
+		await secondary.button.click();
+		await expect(primary.part).toBeHidden();
+
+		await secondary.button.click();
+		await expect(secondary.part).toBeHidden();
+		await expect(primary.part).toBeVisible();
+	});
 });
