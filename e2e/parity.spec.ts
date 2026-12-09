@@ -11,7 +11,10 @@ import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
 declare function exprReferencesVars(content: string): string[];
 declare function simplifyExpression(expr: string): string;
-declare function rawWithIssues(template: string): { raw: string };
+declare function rawWithIssues(template: string): {
+	raw: string;
+	issues: { line: number; message: string }[];
+};
 declare function processConditionals(template: string, values: Record<string, string>): string;
 declare function stripTemplateComments(text: string): string;
 declare function applyDialect(name: string): void;
@@ -326,7 +329,67 @@ test('templates render exactly as in the legacy tool', async ({ page }) => {
 			syntax.defaultOutputSettings,
 			leader ?? undefined
 		);
-		return renders.map((template) => renderConfig(template, map, compiled));
+		return renders.map((template) => renderConfig(template, map, compiled).config);
+	});
+
+	expect(actual).toEqual(expected);
+});
+
+const warningValues: Record<string, string> = {
+	HOST: 'sw-01',
+	TAB: 'a\tb',
+	FIRST_TAB: '\tx',
+	ASK: 'why?',
+	ESCAPED: 'why\u{16}?',
+	NBSP: 'a\u{A0}b',
+	UMLAUT: 'Geb\u{E4}ude',
+	CARET: 'a^b',
+	EOF: 'EOF',
+	LONG: 'x'.repeat(255),
+	BRACES: 'a {% b }}'
+};
+
+// Invalid expressions and trailing value whitespace differ on purpose; see golden/ios-paste-warnings.
+const warningTemplates = [
+	'hostname {{ HOST }}\ninterface Gi1/0/1\n description {{ TAB }} and {{ ASK }}\n',
+	'!!! Section\n! comment? with\ttab\nsnmp-server location {{ UMLAUT }} ! why? not sent\n',
+	'\tindented line\n  {{ FIRST_TAB }}\n x\t\nset {{ BRACES }}\n',
+	'x {{ ESCAPED }} y\u{16}?\nz ? and ?\ndescription {{ NBSP }}\n',
+	'hostname {% raw %}x\nstray }} and %} and #}\n{# open\n',
+	'description {{ LONG }}\ndescription ' + 'y'.repeat(241) + '\n',
+	'banner motd ^\n{{ CARET }}\n\tTabbed text\n^\nhostname a?\n',
+	'banner login ^{{ CARET }}^\nend\n',
+	'  banner exec #\t\nno close {{ HOST }}?\n',
+	'banner motd\n{{ EOF }}\nEOF\n',
+	'banner motd\ntext?\nEOF\nend?\n',
+	'{% if MISSING %}\nx?\n{% endif %}\n{% elif B %}\n',
+	'description {{ MISSING }}\n\n\n'
+];
+
+test('paste warnings match the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) => {
+			Object.assign(formValues, input.warningValues);
+			return input.setups.flatMap(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return input.warningTemplates.map((template) =>
+					rawWithIssues(template).issues.map(({ line, message }) => ({ line, message }))
+				);
+			});
+		},
+		{ setups, warningTemplates, warningValues }
+	);
+
+	const map = new Map(Object.entries(warningValues));
+	const actual = setups.flatMap(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return warningTemplates.map((template) => renderConfig(template, map, compiled).warnings);
 	});
 
 	expect(actual).toEqual(expected);
