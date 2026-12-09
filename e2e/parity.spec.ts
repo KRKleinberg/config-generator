@@ -10,6 +10,7 @@ import {
 } from '../src/engine/dialect.ts';
 import * as engine from '../src/engine/expression.ts';
 import {
+	buildFields,
 	fieldError as engineFieldError,
 	fieldTypes,
 	type FieldTypeId
@@ -669,4 +670,114 @@ test('field values are checked exactly as in the legacy tool', async ({ page }) 
 			)
 		)
 	}).toEqual(expected);
+});
+
+const definitionFiles = [
+	...varsFiles,
+	[
+		'[HOSTNAME]',
+		'type = hostname',
+		'default = sw-01',
+		'[MGMT_VLAN]',
+		'type = vlan',
+		'range = 2 - 1000',
+		'default = 1001',
+		'error = Use a VLAN from 2 to 1000',
+		'[UPLINK_VLANS]',
+		'description = Trunk VLANs',
+		'regex = ^\\d+(,\\d+)*$',
+		'default = 10,20',
+		'[NTP]',
+		'type = ipv4',
+		'requires = [NTP_KEY, NTP_ID]',
+		'group = ntp',
+		'[NTP_KEY]',
+		'secret = TRUE',
+		'group = ntp',
+		'required = true',
+		'[NTP_ID]',
+		'type = int',
+		'requires = NTP_KEY',
+		'required = no',
+		'[SPEED]',
+		'choices = [auto, 1000, "10000", auto]',
+		'default = 100',
+		'secret = true',
+		'type = int',
+		'[DUPLEX]',
+		'choices = [full]',
+		'[MODE]',
+		'choices = access, trunk',
+		'default = trunk',
+		'type = vlan',
+		'[NOTE]',
+		'error = Too long',
+		'secret = maybe',
+		''
+	].join('\n'),
+	'[A]\ntype = ip\nrange = 10-2\n[B]\nrange = 1-9\n[C]\ntype = ipv4\nrange = 1-9\n[D]\ntype = vlan\nrange = 0-5000\n[E]\nrange = x\n',
+	"[A]\nregex = [\n[B]\nregex = '^a'\n[C]\nregex = 'a$'\n[D]\nregex = '(^a$)'\n[E]\nregex = '(?:^a$)'\n[F]\nregex = '(^a)|(b$)'\n[G]\nregex = '^a\\$'\n[H]\nregex = '^a\\\\$'\n[I]\nregex = '^[(]a$'\n",
+	'[A]\ntype = int\ndefault = x\nregex = ^\\d$\n[B]\ntype = int\nrange = 1-9\ndefault = 10\n[C]\nrequires = []\nchoices = []\ndefault = x\n[D]\nrequired =\nsecret =\n[E]\ngroup = g\ndefault = 1\ngroup = h\n[F]\ngroup =\n',
+	"[J]\nregex = '(^[)]a$)'\n[K]\nregex = '(^\\)a$)'\n[L]\nrequired = ' false '\n[M]\ntype = ip\nerror = x\n[N]\nchoices = [a, b]\ntype = ip\n[O]\ntype = int\nrange = 1-9\ndefault = x\n[P]\nrequires = ' B '\n"
+];
+
+test('vars fields are built exactly as in the legacy tool', async ({ page }) => {
+	const crossFieldCheck = /^Line \d+: (?:Category '|Group '|`requires` for ')/;
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(files) =>
+			files.map((text) => {
+				const errors: string[] = [];
+				const fields = Object.entries(parseINI(text, errors)).map(([name, field]) => [
+					name,
+					field['category'],
+					field['description'],
+					field['placeholder'],
+					field['default'],
+					field['required'],
+					field['group'],
+					field['requires'],
+					field['secret'],
+					Object.hasOwn(FIELD_TYPES, String(field['type'])) ? field['type'] : null,
+					field['range'],
+					field['compiledRegex'] instanceof RegExp ? field['compiledRegex'].source : null,
+					field['error'],
+					field['choices']
+				]);
+				return { fields, errors };
+			}),
+		definitionFiles
+	);
+
+	const actual = definitionFiles.map((text) => {
+		const file = parseVarsFile(text);
+		const { fields, issues } = buildFields(file);
+		return {
+			fields: [...fields.values()].map((field) => [
+				field.name,
+				field.category,
+				field.description,
+				field.placeholder,
+				field.default,
+				field.required,
+				field.group,
+				field.requires,
+				field.secret,
+				field.type,
+				field.range,
+				field.regex?.source ?? null,
+				field.error,
+				field.choices
+			]),
+			errors: [...file.issues, ...issues]
+				.toSorted((a, b) => a.line - b.line)
+				.map(({ line, message }) => `Line ${String(line)}: ${message}`)
+		};
+	});
+	expect(actual).toEqual(
+		expected.map(({ fields, errors }) => ({
+			fields,
+			errors: errors.filter((error) => !crossFieldCheck.test(error))
+		}))
+	);
 });

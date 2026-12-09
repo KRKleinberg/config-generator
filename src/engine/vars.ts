@@ -52,6 +52,15 @@ function unquote(value: string): string {
 	return value.replace(/^["'](.*)["']$/, '$1');
 }
 
+export function inlineList(value: string): string[] | null {
+	const [, items] = /^\[(.*)\]$/.exec(value) ?? [];
+	if (items === undefined) return null;
+	return items
+		.split(',')
+		.map((item) => unquote(item.trim()))
+		.filter((item) => item !== '');
+}
+
 // As in YAML: # at line start or after whitespace starts a comment; quotes only wrap a whole value.
 function withoutComment(line: string): string {
 	const valueStart = /^\s*\w+\s*=\s*/.exec(line)?.[0].length;

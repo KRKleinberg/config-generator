@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fieldError, fieldTypes, type FieldRules } from './fields.ts';
+import { buildFields, fieldError, fieldTypes, type FieldRules } from './fields.ts';
+import { parseVarsFile } from './vars.ts';
 
 const rules = (overrides: Partial<FieldRules>): FieldRules => ({
 	type: null,
@@ -69,5 +70,95 @@ describe('fieldError', () => {
 		expect(fieldError('x', rules({ type: 'ipv4', error: 'Use the management IP' }))).toBe(
 			'Use the management IP'
 		);
+	});
+});
+
+const build = (text: string) => buildFields(parseVarsFile(text));
+
+describe('buildFields', () => {
+	it('builds each field from its settings', () => {
+		const { fields, issues } = build(
+			[
+				'[MGMT_VLAN]',
+				'description = Management VLAN',
+				'placeholder = 10',
+				'type = vlan',
+				'range = 2-1000',
+				'category = Management',
+				'requires = [MGMT_IP, MGMT_MASK]',
+				'error = Use a VLAN from 2 to 1000'
+			].join('\n')
+		);
+
+		expect(issues).toEqual([]);
+		expect(fields.get('MGMT_VLAN')).toEqual({
+			name: 'MGMT_VLAN',
+			category: 'Management',
+			description: 'Management VLAN',
+			placeholder: '10',
+			default: '',
+			required: true,
+			group: null,
+			requires: ['MGMT_IP', 'MGMT_MASK'],
+			secret: false,
+			type: 'vlan',
+			range: [2, 1000],
+			regex: null,
+			error: 'Use a VLAN from 2 to 1000',
+			choices: null
+		});
+	});
+
+	it('makes group members optional and keeps secrets out of dropdowns', () => {
+		const { fields } = build(
+			'[A]\ngroup = dns\nsecret = true\n[B]\ngroup = dns\nrequired = true\n[C]\nchoices = [x, y]\nsecret = true\nrequires = D\n'
+		);
+
+		expect(fields.get('A')).toMatchObject({ required: false, secret: true });
+		expect(fields.get('B')).toMatchObject({ required: true });
+		expect(fields.get('C')).toMatchObject({ secret: false, choices: ['x', 'y'], requires: ['D'] });
+	});
+
+	it('reports settings it cannot use', () => {
+		const { fields, issues } = build('[A]\ntype = ip\nrange = 10-2\nregex = [\nchoices = x, y\n');
+
+		expect(fields.get('A')).toMatchObject({ type: null, range: null, regex: null, choices: null });
+		expect(issues.map(({ line, severity }) => [line, severity])).toEqual([
+			[2, 'warning'],
+			[3, 'error'],
+			[4, 'error'],
+			[5, 'error']
+		]);
+		expect(issues[0]?.message).toBe(
+			"Unknown type `ip` for 'A' (use `int`, `ipv4`, `mask`, `wildcard`, `vlan` or `hostname`)"
+		);
+	});
+
+	it('checks a regex is anchored at both ends', () => {
+		const anchored = (regex: string) => build(`[A]\nregex = '${regex}'\n`).issues.length === 0;
+
+		expect(anchored('^\\d+$')).toBe(true);
+		expect(anchored('(?:^\\d+$)')).toBe(true);
+		expect(anchored('^\\d+')).toBe(false);
+		expect(anchored('^\\d+\\$')).toBe(false);
+		expect(anchored('(^a)|(b$)')).toBe(false);
+	});
+
+	it('skips a definition that a repeated name replaces', () => {
+		expect(build('[A]\ntype = ip\n[A]\ntype = int\n').issues).toEqual([]);
+	});
+
+	it('checks a default against its own rules', () => {
+		const messages = (text: string) => build(text).issues.map(({ message }) => message);
+
+		expect(messages('[A]\ntype = int\nrange = 1-9\ndefault = 10\n')).toEqual([
+			"`default` for 'A' is outside its `range`"
+		]);
+		expect(messages('[A]\nchoices = [x, y]\ndefault = z\n')).toEqual([
+			"`default` for 'A' is not one of its `choices`"
+		]);
+		expect(messages("[A]\nregex = '^a$'\ndefault = b\n")).toEqual([
+			"`default` for 'A' fails its own `regex`"
+		]);
 	});
 });
