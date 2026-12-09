@@ -1,0 +1,16 @@
+hostname sw-lab-06
+{# Site defaults, see the wiki
+!
+{% for vlan in VLANS %}
+vlan {{ vlan }}
+{% endfor %}
+!
+interface GigabitEthernet1/0/48
+description {{ UPLINK_DESC }}
+{% if VOICE_VLAN == '20' %}
+switchport voice vlan 20
+{% elif DATA_VLAN %}
+switchport access vlan 10
+{% endif %}
+{% endif %}
+ntp server {{ NTP_SERVER }

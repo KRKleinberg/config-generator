@@ -1,0 +1,6 @@
+Unpaired `{# #}` comment
+Unbalanced `{{ }}`
+Unsupported tag `{% for %}`
+`{{ }}` split across lines
+Unsupported condition `{% if VOICE_VLAN == '20' %}`
+`{% endif %}` without a matching `{% if %}`

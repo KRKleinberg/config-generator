@@ -1,0 +1,12 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-lab-06",
+		"VLANS": "10,20",
+		"UPLINK": "GigabitEthernet1/0/48",
+		"UPLINK_DESC": "",
+		"VOICE_VLAN": "20",
+		"DATA_VLAN": "10",
+		"NTP_SERVER": "192.0.2.123"
+	}
+}
