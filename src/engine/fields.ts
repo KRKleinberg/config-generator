@@ -1,3 +1,5 @@
+import { inlineList, type VarsEntry, type VarsFile, type VarsIssue, type VarsKey } from './vars.ts';
+
 export type FieldTypeId = 'int' | 'ipv4' | 'mask' | 'wildcard' | 'vlan' | 'hostname';
 
 export type Range = readonly [low: number, high: number];
@@ -15,6 +17,23 @@ export interface FieldRules {
 	readonly regex: RegExp | null;
 	readonly error: string | null;
 	readonly choices: readonly string[] | null;
+}
+
+export interface Field extends FieldRules {
+	readonly name: string;
+	readonly category: string;
+	readonly description: string;
+	readonly placeholder: string;
+	readonly default: string;
+	readonly required: boolean;
+	readonly group: string | null;
+	readonly requires: readonly string[] | null;
+	readonly secret: boolean;
+}
+
+export interface Fields {
+	readonly fields: ReadonlyMap<string, Field>;
+	readonly issues: readonly VarsIssue[];
 }
 
 const OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
@@ -90,4 +109,195 @@ export function fieldError(value: string, rules: FieldRules): string | null {
 	if (range && !inside(Number(text), range)) return error ?? rangeError(type, range);
 	if (regex && !regex.test(text)) return error ?? 'Invalid format';
 	return null;
+}
+
+type Report = (key: VarsKey, severity: VarsIssue['severity'], message: string) => void;
+
+const TYPE_IDS = Object.keys(fieldTypes).map((id) => `\`${id}\``);
+const TYPE_LIST = `${TYPE_IDS.slice(0, -1).join(', ')} or ${TYPE_IDS.at(-1) ?? ''}`;
+
+function isFieldTypeId(id: string): id is FieldTypeId {
+	return Object.hasOwn(fieldTypes, id);
+}
+
+// True when the group opening at 0 closes at the end: (^\d+$), not (^a)|(b$).
+function wrapsWhole(source: string): boolean {
+	if (!source.startsWith('(')) return false;
+	let depth = 0;
+	let inClass = false;
+	for (let i = 0; i < source.length; i++) {
+		const char = source.charAt(i);
+		if (char === '\\') i++;
+		else if (inClass) inClass = char !== ']';
+		else if (char === '[') inClass = true;
+		else if (char === '(') depth++;
+		else if (char === ')') {
+			depth--;
+			if (depth === 0) return i === source.length - 1;
+		}
+	}
+	return false;
+}
+
+function isAnchored(source: string): boolean {
+	let core = source;
+	while (wrapsWhole(core)) core = core.replace(/^\((?:\?:)?/, '').slice(0, -1);
+	// An escaped \$ at the end is a literal dollar, not an anchor.
+	return core.startsWith('^') && /(?<!\\)(?:\\\\)*\$$/.test(core);
+}
+
+function readRange(
+	name: string,
+	text: string,
+	type: FieldTypeId | null,
+	report: Report
+): Range | null {
+	const [, low, high] = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(text) ?? [];
+	if (low === undefined || high === undefined || Number(low) > Number(high)) {
+		report(
+			'range',
+			'error',
+			`Invalid \`range\` for '${name}'; use \`low-high\`, such as \`2-4094\``
+		);
+		return null;
+	}
+	if (type === null || !fieldTypes[type].numeric) {
+		report('range', 'warning', `\`range\` for '${name}' needs \`type = int\` or \`type = vlan\``);
+		return null;
+	}
+	const range: Range = [Number(low), Number(high)];
+	const { bounds } = fieldTypes[type];
+	if (bounds && (range[0] < bounds[0] || range[1] > bounds[1])) {
+		report(
+			'range',
+			'warning',
+			`\`range\` for '${name}' goes past ${type} ${String(bounds[0])}-${String(bounds[1])}`
+		);
+	}
+	return range;
+}
+
+function compileRegex(name: string, source: string, report: Report): RegExp | null {
+	let regex: RegExp;
+	try {
+		regex = new RegExp(source);
+	} catch {
+		report('regex', 'error', `Invalid \`regex\` for '${name}': \`${source}\``);
+		return null;
+	}
+	if (!isAnchored(source)) {
+		report(
+			'regex',
+			'warning',
+			`\`regex\` for '${name}' isn't anchored with \`^\` and \`$\`, so it can match part of a value`
+		);
+	}
+	return regex;
+}
+
+// Advisory checks: the field works as built even when one fails.
+function checkField(
+	{ name, default: fallback, type, range, regex, choices }: Field,
+	settings: VarsEntry['settings'],
+	report: Report
+): void {
+	const get = (key: VarsKey): string => settings.get(key)?.value ?? '';
+	for (const key of ['required', 'secret'] as const) {
+		if (settings.has(key) && !/^(?:true|false)$/i.test(get(key).trim())) {
+			report(key, 'warning', `\`${key}\` for '${name}' must be \`true\` or \`false\``);
+		}
+	}
+	if (get('secret').trim().toLowerCase() === 'true' && get('choices')) {
+		report('secret', 'warning', `\`secret\` is ignored for '${name}' because it has \`choices\``);
+	}
+	if (get('error') && !get('regex') && !type && !range) {
+		report(
+			'error',
+			'warning',
+			`\`error\` for '${name}' has no effect without \`regex\`, \`type\` or \`range\``
+		);
+	}
+	// A default fills the field at load, which switches its group on.
+	if (get('group') && fallback) {
+		report(
+			'default',
+			'warning',
+			`\`default\` for '${name}' makes group '${get('group')}' required from the start`
+		);
+	}
+	if (choices) {
+		if (choices.length < 2) {
+			report('choices', 'warning', `\`choices\` for '${name}' needs at least two options`);
+		}
+		if (new Set(choices).size !== choices.length) {
+			report('choices', 'warning', `\`choices\` for '${name}' has duplicate options`);
+		}
+		if (get('regex') || get('type') || get('range')) {
+			report(
+				'choices',
+				'warning',
+				`\`regex\`, \`type\` and \`range\` are ignored for '${name}' because it has \`choices\``
+			);
+		}
+		if (fallback && !choices.includes(fallback)) {
+			report('default', 'warning', `\`default\` for '${name}' is not one of its \`choices\``);
+		}
+	} else if (fallback) {
+		if (type && !fieldTypes[type].test(fallback)) {
+			report('default', 'warning', `\`default\` for '${name}' is not a valid \`${type}\``);
+		} else if (range && !inside(Number(fallback), range)) {
+			report('default', 'warning', `\`default\` for '${name}' is outside its \`range\``);
+		}
+		if (regex && !regex.test(fallback)) {
+			report('default', 'warning', `\`default\` for '${name}' fails its own \`regex\``);
+		}
+	}
+}
+
+function buildField({ name, line, settings }: VarsEntry, issues: VarsIssue[]): Field {
+	const get = (key: VarsKey): string => settings.get(key)?.value ?? '';
+	const report: Report = (key, severity, message) => {
+		issues.push({ line: settings.get(key)?.line ?? line, severity, message });
+	};
+	const typeName = get('type');
+	const type = isFieldTypeId(typeName) ? typeName : null;
+	if (typeName && !type) {
+		report('type', 'warning', `Unknown type \`${typeName}\` for '${name}' (use ${TYPE_LIST})`);
+	}
+	const choices = get('choices') ? inlineList(get('choices')) : null;
+	if (get('choices') && !choices) {
+		report(
+			'choices',
+			'error',
+			`Invalid \`choices\` for '${name}'; must be inline: \`[opt1, opt2]\``
+		);
+	}
+	const field: Field = {
+		name,
+		category: get('category'),
+		description: get('description'),
+		placeholder: get('placeholder'),
+		default: get('default'),
+		// Group members start optional; the group makes them required.
+		required: settings.has('required')
+			? get('required').trim().toLowerCase() !== 'false'
+			: !get('group'),
+		group: get('group') || null,
+		requires: get('requires') ? (inlineList(get('requires')) ?? [get('requires').trim()]) : null,
+		secret: get('secret').trim().toLowerCase() === 'true' && !get('choices'),
+		type,
+		range: get('range') ? readRange(name, get('range'), type, report) : null,
+		regex: get('regex') ? compileRegex(name, get('regex'), report) : null,
+		error: get('error') || null,
+		choices
+	};
+	checkField(field, settings, report);
+	return field;
+}
+
+export function buildFields({ entries }: VarsFile): Fields {
+	const fields = new Map<string, Field>();
+	const issues: VarsIssue[] = [];
+	for (const entry of entries.values()) fields.set(entry.name, buildField(entry, issues));
+	return { fields, issues: issues.toSorted((a, b) => a.line - b.line) };
 }
