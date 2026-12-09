@@ -1,0 +1,23 @@
+:root {
+	color-scheme: dark;
+
+	--color-surface: #000000;
+	--color-line: #1f1f20;
+	--color-raised: #0d0d0d;
+	--color-raised-line: #373838;
+	--color-text: #d1d5da;
+	--color-text-muted: #959da5;
+
+	--font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+	--font-size-ui: 13px;
+
+	--size-top-bar: 36px;
+	--size-tab-bar: 32px;
+	--size-activity-bar: 40px;
+	--size-side-bar: 280px;
+	--size-panel: 200px;
+	--size-status-bar: 32px;
+	--size-gap: 4px;
+
+	--radius-card: 6px;
+}
