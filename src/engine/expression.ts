@@ -9,6 +9,8 @@ export interface Expression {
 	readonly base: string;
 	readonly members: readonly string[] | null;
 	readonly filters: readonly Filter[];
+	// Filter parts that do not parse; evaluation skips them.
+	readonly malformed: readonly string[];
 }
 
 export interface Evaluation {
@@ -20,6 +22,9 @@ type Value =
 	| { readonly list: false; readonly value: string }
 	| { readonly list: true; readonly value: readonly string[] };
 
+type Apply = (current: Value, arg: string | null) => Value;
+
+export const EXPRESSION_RE = /\{\{(.+?)\}\}/g;
 const FILTER_RE = /^(\w+)(?:\(\s*['"](.*?)['"]\s*\))?$/;
 const VAR_NAME_RE = /^\w[\w.-]*$/;
 
@@ -60,13 +65,15 @@ export function parseExpression(content: string): Expression {
 	}
 	const base = (pipe === -1 ? expr : expr.slice(0, pipe)).trim();
 	const filters: Filter[] = [];
+	const malformed: string[] = [];
 	if (pipe !== -1) {
 		for (const part of splitOnPipe(expr.slice(pipe + 1))) {
 			const match = FILTER_RE.exec(part.trim());
 			if (match?.[1]) filters.push({ name: match[1], arg: match[2] ?? null });
+			else malformed.push(part.trim());
 		}
 	}
-	return { base, members: listMembers(base), filters };
+	return { base, members: listMembers(base), filters, malformed };
 }
 
 function map(current: Value, fn: (text: string) => string): Value {
@@ -75,24 +82,23 @@ function map(current: Value, fn: (text: string) => string): Value {
 		: { list: false, value: fn(current.value) };
 }
 
-function applyFilter({ name, arg }: Filter, current: Value): Value {
-	switch (name) {
-		case 'default':
-			if (current.list)
-				return { list: true, value: current.value.length > 0 ? current.value : [arg ?? ''] };
-			return { list: false, value: current.value.trim() ? current.value : (arg ?? '') };
-		case 'upper':
-			return map(current, (text) => text.toUpperCase());
-		case 'lower':
-			return map(current, (text) => text.toLowerCase());
-		case 'trim':
-			return map(current, (text) => text.trim());
-		case 'join':
-			return current.list ? { list: false, value: current.value.join(arg ?? ',') } : current;
-		default:
-			return current;
-	}
-}
+const FILTERS: ReadonlyMap<string, Apply> = new Map<string, Apply>([
+	[
+		'default',
+		(current, arg) =>
+			current.list
+				? { list: true, value: current.value.length > 0 ? current.value : [arg ?? ''] }
+				: { list: false, value: current.value.trim() ? current.value : (arg ?? '') }
+	],
+	['upper', (current) => map(current, (text) => text.toUpperCase())],
+	['lower', (current) => map(current, (text) => text.toLowerCase())],
+	['trim', (current) => map(current, (text) => text.trim())],
+	[
+		'join',
+		(current, arg) =>
+			current.list ? { list: false, value: current.value.join(arg ?? ',') } : current
+	]
+]);
 
 export function evaluateExpression(content: string, values: Values): Evaluation {
 	const { base, members, filters } = parseExpression(content);
@@ -104,10 +110,24 @@ export function evaluateExpression(content: string, values: Values): Evaluation 
 		: { list: false, value: values.get(base) ?? '' };
 	let filled = current.list ? current.value.length > 0 : current.value.trim() !== '';
 	for (const filter of filters) {
-		current = applyFilter(filter, current);
+		current = FILTERS.get(filter.name)?.(current, filter.arg) ?? current;
 		if (filter.name === 'default') filled = true;
 	}
 	return { text: current.list ? current.value.join(',') : current.value, filled };
+}
+
+// A list counts only when it names at least one variable and nothing else.
+export function isValidExpression(content: string): boolean {
+	const { base, members } = parseExpression(content);
+	const names = members?.filter((name) => name !== '');
+	return names
+		? names.length > 0 && names.every((name) => VAR_NAME_RE.test(name))
+		: VAR_NAME_RE.test(base);
+}
+
+export function unsupportedFilters(content: string): string[] {
+	const { filters, malformed } = parseExpression(content);
+	return [...malformed, ...filters.map(({ name }) => name).filter((name) => !FILTERS.has(name))];
 }
 
 export function expressionVariables(content: string): string[] {

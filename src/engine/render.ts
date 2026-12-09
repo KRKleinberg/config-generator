@@ -1,4 +1,4 @@
-import { evaluateExpression, type Values } from './expression.ts';
+import { EXPRESSION_RE, evaluateExpression, type Values } from './expression.ts';
 import { cleanFormatting, cleanOutputLines, stripBadges } from './output.ts';
 import type { Syntax } from './syntax.ts';
 import { resolveConditionals, stripComments } from './template.ts';
@@ -9,7 +9,6 @@ export interface Rendered {
 	readonly warnings: readonly PasteWarning[];
 }
 
-const EXPRESSION_RE = /\{\{(.+?)\}\}/g;
 // Private use: never in a config, and neither whitespace nor a word character.
 const MARK = '\u{E000}';
 const TOKEN_RE = /\u{E000}(\d+)\u{E000}/gu;
