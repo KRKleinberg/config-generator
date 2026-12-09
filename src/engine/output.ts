@@ -24,7 +24,7 @@ function dedent({ stripsIndent }: Syntax, line: string): string {
 	return stripsIndent ? line.trimStart() : line;
 }
 
-function commandPart(syntax: Syntax, line: string): string {
+export function commandPart(syntax: Syntax, line: string): string {
 	if (syntax.section.test(line)) return '';
 	if (!syntax.stripsComments) return line;
 	if (syntax.commentLine.test(line)) return '';

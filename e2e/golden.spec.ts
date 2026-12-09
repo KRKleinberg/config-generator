@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { dialects, type DialectId } from '../src/engine/dialect.ts';
 import { renderConfig } from '../src/engine/render.ts';
 import { compileSyntax, defaultOutputSettings, markerLeader } from '../src/engine/syntax.ts';
+import type { PasteWarning } from '../src/engine/warnings.ts';
 
 interface GoldenCase {
 	readonly dialect: DialectId;
@@ -12,8 +13,11 @@ interface GoldenCase {
 }
 
 declare function applyDialect(name: string, text: string): void;
-declare function rawWithIssues(template: string): { raw: string };
+declare function rawWithIssues(template: string): { raw: string; issues: PasteWarning[] };
 declare const formValues: Record<string, string>;
+
+const listing = (warnings: readonly PasteWarning[]): string =>
+	warnings.map(({ line, message }) => `${String(line + 1)}: ${message}\n`).join('');
 
 const goldenDir = path.resolve(import.meta.dirname, '../golden');
 const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-generator.html')).href;
@@ -21,28 +25,32 @@ const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-genera
 for (const name of readdirSync(goldenDir)) {
 	const file = (base: string) => path.join(goldenDir, name, base);
 	const read = (base: string) => readFileSync(file(base), 'utf8');
+	// An expected file records an intended difference from legacy.
+	const golden = (legacyFile: string, expectedFile: string) =>
+		read(existsSync(file(expectedFile)) ? expectedFile : legacyFile);
 	const template = read('template.j2');
 	const { dialect, values } = JSON.parse(read('case.json')) as GoldenCase;
 
-	test(`legacy output matches golden/${name}`, async ({ page }) => {
+	test(`legacy output and warnings match golden/${name}`, async ({ page }) => {
 		await page.goto(legacy);
-		const output = await page.evaluate(
+		const { raw, issues } = await page.evaluate(
 			(input) => {
 				applyDialect(input.dialect, input.template);
 				Object.assign(formValues, input.values);
-				return rawWithIssues(input.template).raw;
+				return rawWithIssues(input.template);
 			},
 			{ template, dialect, values }
 		);
 
-		expect(output).toMatchSnapshot([name, 'output.txt']);
+		expect(raw).toMatchSnapshot([name, 'output.txt']);
+		expect(listing(issues)).toMatchSnapshot([name, 'warnings.txt']);
 	});
 
-	test(`engine output matches golden/${name}`, () => {
+	test(`engine output and warnings match golden/${name}`, () => {
 		const syntax = compileSyntax(dialects[dialect], defaultOutputSettings, markerLeader(template));
-		const output = renderConfig(template, new Map(Object.entries(values)), syntax);
+		const { config, warnings } = renderConfig(template, new Map(Object.entries(values)), syntax);
 
-		// expected.txt records an intended difference from the legacy output.
-		expect(output).toBe(read(existsSync(file('expected.txt')) ? 'expected.txt' : 'output.txt'));
+		expect(config).toBe(golden('output.txt', 'expected.txt'));
+		expect(listing(warnings)).toBe(golden('warnings.txt', 'expected-warnings.txt'));
 	});
 }
