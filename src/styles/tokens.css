@@ -7,6 +7,8 @@
 	--color-raised-line: #373838;
 	--color-text: #d1d5da;
 	--color-text-muted: #959da5;
+	--color-hover: #5a5d5e50;
+	--color-focus: #2563eb;
 
 	--font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 	--font-size-ui: 13px;
@@ -20,4 +22,5 @@
 	--size-gap: 4px;
 
 	--radius-card: 6px;
+	--radius-control: 4px;
 }
