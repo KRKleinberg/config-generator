@@ -177,3 +177,122 @@ export function sectionCards(syntax: Syntax, records: readonly SectionRecord[]):
 	// Without a named section the template counts as sectionless, so it shows whole.
 	return cards.some(({ setup }) => !setup) ? cards : [];
 }
+
+function bodyText(lines: readonly string[] | null): string {
+	return (lines ?? []).join('\n');
+}
+
+// Blank lines added or dropped at either end are no edit.
+function sameBody(a: string, b: string): boolean {
+	return trimBlankEdges(a) === trimBlankEdges(b);
+}
+
+// Only the last section holds the template's final newline, so moving one there is no edit.
+function withoutFinalNewline(text: string, last: boolean): string {
+	return last ? text.replace(/\n$/, '') : text;
+}
+
+export function editSection(
+	records: readonly SectionRecord[],
+	id: number,
+	text: string
+): SectionRecord[] {
+	return records.map((record) =>
+		record.id === id ? { ...record, override: text.split('\n') } : record
+	);
+}
+
+export function resetSection(records: readonly SectionRecord[], id: number): SectionRecord[] {
+	// A section an edit added has nothing to go back to, so it goes.
+	return records.flatMap((record) => {
+		if (record.id !== id) return [record];
+		return record.baseline === null ? [] : [{ ...record, override: null }];
+	});
+}
+
+export function hasEdits(
+	syntax: Syntax,
+	records: readonly SectionRecord[],
+	template: string
+): boolean {
+	return (
+		records.some(({ override }) => override !== null) || joinRecords(syntax, records) !== template
+	);
+}
+
+/** Matches each section of an edited template to the record it came from, so ids and baselines survive. */
+export function matchEdit(
+	syntax: Syntax,
+	prior: readonly SectionRecord[],
+	text: string,
+	newId: () => number,
+	trimTolerant = false
+): SectionRecord[] {
+	const blocks = parseSections(syntax, text).map((section) => ({
+		...section,
+		body: section.lines.join('\n')
+	}));
+	const priorBodies = prior.map((record) => recordLines(record).join('\n'));
+	const assigned = new Map<number, number>();
+	const used = new Set<number>();
+	const claim = (block: number, record: number): void => {
+		assigned.set(block, record);
+		used.add(record);
+	};
+	// Unchanged sections first, then sections that kept their name.
+	blocks.forEach(({ name, body }, i) => {
+		const j = prior.findIndex((r, j) => !used.has(j) && r.name === name && priorBodies[j] === body);
+		if (j !== -1) claim(i, j);
+	});
+	blocks.forEach(({ name }, i) => {
+		if (assigned.has(i)) return;
+		const j = prior.findIndex((r, j) => !used.has(j) && r.name === name);
+		if (j !== -1) claim(i, j);
+	});
+	// A rename keeps its record only when exactly one unmatched record has the same body.
+	blocks.forEach(({ body }, i) => {
+		if (assigned.has(i) || body.trim() === '') return;
+		const [only, ...others] = prior.flatMap((_r, j) =>
+			!used.has(j) && priorBodies[j] === body ? [j] : []
+		);
+		if (only !== undefined && others.length === 0) claim(i, only);
+	});
+	return blocks.map(({ name, important, lines, body }, i) => {
+		const j = assigned.get(i);
+		const record = j === undefined ? undefined : prior[j];
+		if (j === undefined || record === undefined) {
+			return { id: newId(), name, important, baseline: null, override: lines };
+		}
+		const baseline = bodyText(record.baseline);
+		const unchanged = trimTolerant
+			? sameBody(body, baseline)
+			: withoutFinalNewline(body, i === blocks.length - 1) ===
+				withoutFinalNewline(baseline, j === prior.length - 1);
+		return {
+			id: record.id,
+			name,
+			important,
+			baseline: record.baseline,
+			override: unchanged ? null : lines
+		};
+	});
+}
+
+/** A typed marker splits the section; an edit that only changes blank edge lines is dropped. */
+export function commitSectionEdit(
+	syntax: Syntax,
+	records: readonly SectionRecord[],
+	id: number,
+	newId: () => number
+): SectionRecord[] {
+	const record = records.find((candidate) => candidate.id === id);
+	if (record === undefined || record.override === null) return [...records];
+	const text = record.override.join('\n');
+	if (hasMarker(syntax, text)) {
+		return matchEdit(syntax, records, joinRecords(syntax, records), newId, true);
+	}
+	if (!sameBody(text, bodyText(record.baseline))) return [...records];
+	return records.map((candidate) =>
+		candidate === record ? { ...record, override: null } : candidate
+	);
+}
