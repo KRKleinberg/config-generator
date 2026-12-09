@@ -25,5 +25,10 @@ jobs:
       - run: pnpm run check
       - run: pnpm run test
       - run: pnpm run build
+      - name: Check the build is reproducible
+        run: |
+          cp dist/SHA256SUMS "$RUNNER_TEMP/"
+          pnpm run build
+          cd dist && sha256sum --check "$RUNNER_TEMP/SHA256SUMS" && cat SHA256SUMS
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:e2e
