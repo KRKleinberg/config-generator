@@ -14,11 +14,13 @@ import {
 	fieldTypes,
 	readVarsFile,
 	withTemplateFields,
+	type Field,
 	type FieldTypeId
 } from '../src/engine/fields.ts';
 import * as output from '../src/engine/output.ts';
 import { renderConfig } from '../src/engine/render.ts';
 import * as sections from '../src/engine/sections.ts';
+import { readSessionV1 } from '../src/engine/session.ts';
 import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
 import { parseVarsFile } from '../src/engine/vars.ts';
@@ -99,6 +101,12 @@ declare const COMMENT_LINE_RE: RegExp;
 declare const BARE_COMMENT_RE: RegExp;
 declare const CLEAN_BADGE_RE: RegExp;
 declare const formValues: Record<string, string>;
+declare const DIALECTS: Record<string, unknown>;
+declare const DIALECT: unknown;
+declare const templateFileName: string;
+declare const varsFileName: string;
+declare function validateSessionV1(session: unknown): string | null;
+declare function processSessionFile(file: File): void;
 
 const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-generator.html')).href;
 
@@ -1167,4 +1175,196 @@ test('edits are matched to sections exactly as in the legacy tool', async ({ pag
 	};
 
 	expect(actual).toEqual(expected);
+});
+
+const definition = {
+	category: 'Basics',
+	description: 'Device name',
+	placeholder: 'sw-01',
+	default: '',
+	required: true,
+	group: null,
+	requires: null,
+	secret: false,
+	type: 'hostname',
+	range: null,
+	regex: '^sw-',
+	compiledRegex: {},
+	error: null,
+	choices: null
+};
+
+const session = {
+	schemaVersion: 1,
+	dialect: 'ios',
+	templateSource: '!!! Base\nhostname {{ HOST }}\n!!! Access\nvlan {{ VLAN }}\n',
+	originalTemplateSource: '!!! Base\nhostname {{ HOST }}\n!!! Access\nvlan {{ VLAN }}\n',
+	templateFileName: 'switch.j2',
+	varsFileName: 'switch.vars.ini',
+	varsFromFile: {
+		HOST: definition,
+		PASS: { ...definition, type: null, regex: null, secret: true, required: false },
+		VLAN: { ...definition, type: 'vlan', regex: null, range: [2, 100], choices: ['10', '20'] }
+	},
+	variableDefs: { HOST: definition },
+	formValues: { HOST: 'sw-01', VLAN: '10' },
+	sections: [
+		{ name: 'Base', isImportant: true, baselineBody: 'hostname {{ HOST }}', override: null },
+		{ name: 'Access', isImportant: false, baselineBody: 'vlan {{ VLAN }}\n', override: 'vlan 30\n' }
+	]
+};
+
+const sessions: unknown[] = [
+	session,
+	{ ...session, dialect: 'generic', leader: '#' },
+	{ ...session, dialect: 'generic', originalTemplateSource: '### A\nx\n' },
+	{ ...session, dialect: 'generic', leader: '//', originalTemplateSource: '### A\nx\n' },
+	{
+		...session,
+		dialect: 'junos',
+		templateSource: '### A\r\nset {{ X }}\rend\r\n',
+		originalTemplateSource: '### A\r\nset {{ X }}\r\n'
+	},
+	{ ...session, dialect: undefined, varsFromFile: {}, formValues: {} },
+	{ ...session, templateSource: null, originalTemplateSource: null, sections: [] },
+	{
+		...session,
+		sections: [{ name: null }, { name: 'B', baselineBody: null, override: '{{ NEW }}' }]
+	},
+	{ ...session, varsFromFile: { BAD: { ...definition, regex: '(' } } }
+];
+
+const invalidSessions: unknown[] = [
+	null,
+	'session',
+	{ ...session, schemaVersion: 2 },
+	{ ...session, templateSource: 5 },
+	{ ...session, originalTemplateSource: undefined },
+	{ ...session, templateFileName: null },
+	{ ...session, varsFileName: 1 },
+	{ ...session, variableDefs: [] },
+	{ ...session, varsFromFile: null },
+	{ ...session, formValues: 'x' },
+	{ ...session, sections: {} },
+	{ ...session, dialect: 'vyos' },
+	{ ...session, dialect: 5 },
+	{ ...session, sections: [null] },
+	{ ...session, sections: [{ name: 1 }] },
+	{ ...session, sections: [{ name: 'A', baselineBody: 1 }] },
+	{ ...session, sections: [{ name: 'A', override: false }] },
+	{ ...session, variableDefs: { A: null } },
+	{ ...session, varsFromFile: { A: { description: 1 } } },
+	{ ...session, varsFromFile: { A: { choices: 'a' } } }
+];
+
+test('version 1 sessions load exactly as in the legacy tool', async ({ page }) => {
+	const expected = [];
+	for (const saved of sessions) {
+		await page.goto(legacy);
+		expected.push(
+			await page.evaluate((text) => {
+				Object.assign(globalThis, {
+					readFileAsText: (_file: File, _error: string, onLoad: (event: unknown) => void) => {
+						onLoad({ target: { result: text } });
+					}
+				});
+				processSessionFile(new File([text], 'saved.session.json'));
+				const rows = (defs: Record<string, Record<string, unknown>>) =>
+					Object.entries(defs).map(([name, field]) => [
+						name,
+						field['category'],
+						field['description'],
+						field['placeholder'],
+						field['default'],
+						field['required'],
+						field['group'],
+						field['requires'],
+						field['secret'],
+						Object.hasOwn(FIELD_TYPES, String(field['type'])) ? field['type'] : null,
+						field['range'],
+						field['compiledRegex'] instanceof RegExp ? field['compiledRegex'].source : null,
+						field['error'],
+						field['choices']
+					]);
+				return {
+					platform: Object.keys(DIALECTS).find((id) => DIALECTS[id] === DIALECT),
+					comment: COMMENT,
+					template: templateSource,
+					originalTemplate: originalTemplateSource,
+					templateFileName,
+					varsFileName,
+					fileFields: rows(varsFromFile),
+					fields: rows(variableDefs),
+					values: Object.entries(formValues),
+					sections: sectionRecords.map(({ name, isImportant, baselineBody, override }) => [
+						name,
+						isImportant,
+						baselineBody,
+						override
+					])
+				};
+			}, JSON.stringify(saved))
+		);
+	}
+
+	const rows = (fields: ReadonlyMap<string, Field>) =>
+		[...fields.values()].map((field) => [
+			field.name,
+			field.category,
+			field.description,
+			field.placeholder,
+			field.default,
+			field.required,
+			field.group,
+			field.requires,
+			field.secret,
+			field.type,
+			field.range,
+			field.regex?.source ?? null,
+			field.error,
+			field.choices
+		]);
+	const actual = sessions.map((saved) => {
+		let next = 0;
+		const { session: loaded } = readSessionV1(JSON.stringify(saved), () => next++);
+		if (!loaded) return null;
+		const platform = loaded.platform ?? 'ios';
+		const compiled = syntax.compileSyntax(
+			dialects[platform],
+			syntax.defaultOutputSettings,
+			loaded.leader ?? syntax.markerLeader(loaded.originalTemplate ?? '')
+		);
+		// As the app loads it: a session with a template detects its fields again.
+		const fields =
+			loaded.template === null
+				? loaded.fields
+				: withTemplateFields(loaded.fileFields, sections.joinRecords(compiled, loaded.sections));
+		return {
+			platform,
+			comment: compiled.comment,
+			template: loaded.template,
+			originalTemplate: loaded.originalTemplate,
+			templateFileName: loaded.templateFileName,
+			varsFileName: loaded.varsFileName,
+			fileFields: rows(loaded.fileFields),
+			fields: rows(fields),
+			values: [...loaded.values],
+			sections: loaded.sections.map(({ name, important, baseline, override }) => [
+				name,
+				important,
+				baseline?.join('\n') ?? null,
+				override?.join('\n') ?? null
+			])
+		};
+	});
+	expect(actual).toEqual(expected);
+
+	await page.goto(legacy);
+	const errors = await page.evaluate(
+		(files) => files.map((saved) => validateSessionV1(saved)),
+		invalidSessions
+	);
+	expect(
+		invalidSessions.map((saved) => readSessionV1(JSON.stringify(saved), () => 0).error)
+	).toEqual(errors);
 });
