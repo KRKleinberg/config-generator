@@ -57,13 +57,29 @@ declare function parseSections(
 	text: string
 ): { name: string | null; isImportant: boolean; body: string }[];
 declare function containsSectionMarker(text: string): boolean;
-declare function deriveRecordsFromTemplate(text: string): unknown[];
+interface LegacyRecord {
+	id: number;
+	name: string | null;
+	isImportant: boolean;
+	baselineBody: string | null;
+	override: string | null;
+}
+declare function deriveRecordsFromTemplate(text: string): LegacyRecord[];
+declare function assembleFromRecords(records: LegacyRecord[]): string;
+declare function getNamedRecords(records: LegacyRecord[]): {
+	id: number;
+	name: string;
+	isImportant: boolean;
+	displayBody: string;
+	isEdited: boolean;
+	isPreamble?: boolean;
+}[];
 declare function autoDetectVars(): void;
 declare global {
 	// Legacy state the detection test sets before it calls autoDetectVars.
 	let templateSource: string | null;
 	let originalTemplateSource: string | null;
-	let sectionRecords: unknown[];
+	let sectionRecords: LegacyRecord[];
 	let varsFromFile: Record<string, Record<string, unknown>>;
 	let variableDefs: Record<string, Record<string, unknown>>;
 }
@@ -932,6 +948,90 @@ test('sections and markers are read exactly as in the legacy tool', async ({ pag
 			canonical: sections.canonicalMarkers(compiled, template),
 			hasMarker: sections.hasMarker(compiled, template)
 		}));
+	});
+
+	expect(actual).toEqual(expected);
+});
+
+// Sections without lines join differently on purpose; see sections.test.ts.
+const cardCases: [template: string, edits: [index: number, text: string][]][] = [
+	['', []],
+	['hostname a\n', []],
+	['!!! A\nx\n!!! B\ny\n', []],
+	['!!! A\nx\n!!! B\ny\n', [[1, 'y2']]],
+	['pre\n!!! A\nx\n', [[0, '']]],
+	['{# c #}\n!NOTE: x\n!!! A\ny\n', []],
+	['!NOTE: only a badge\n!!! A\nx\n', []],
+	['x!NOTE: y\n!!! A\nz\n', []],
+	['  \n!!! A\nx\n', []],
+	['!!! A\nx\n!!! A\ny\n!!! B\nz\n!!! A\nw\n', []],
+	['!!! A\n\n\n!!! B\ny\n', []],
+	['!!!!! Important\nx\n', []],
+	['!!! A\nx\n', [[0, '\n\nx2\n\n']]],
+	['!!! A\nx', [[0, '']]],
+	['pre\n!!! A\n\nx\n\n', []],
+	['hostname a\n!!! B\n\n', []],
+	['x {{ A }}\n### J\ny\n', [[1, 'z\n']]],
+	['!!! A\n  indented\nx  \n!!! B\n   \n!!! C\ny\n', []]
+];
+
+test('section cards and joins match the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(input) =>
+			input.setups.flatMap(([id, leader]) => {
+				applyDialect(id);
+				if (leader) refreshGenericLeader(`${leader.repeat(3)} Section`);
+				return input.cardCases.map(([template, edits]) => {
+					const records = deriveRecordsFromTemplate(canonicalizeMarkers(template));
+					for (const [index, text] of edits) {
+						const record = records[index];
+						if (record) record.override = text;
+					}
+					return {
+						cards: getNamedRecords(records).map((card) => [
+							records.findIndex((record) => record.id === card.id),
+							card.name,
+							card.isImportant,
+							card.displayBody,
+							card.isEdited,
+							card.isPreamble === true
+						]),
+						joined: assembleFromRecords(records)
+					};
+				});
+			}),
+		{ setups, cardCases }
+	);
+
+	const actual = setups.flatMap(([id, leader]) => {
+		const compiled = syntax.compileSyntax(
+			dialects[id],
+			syntax.defaultOutputSettings,
+			leader ?? undefined
+		);
+		return cardCases.map(([template, edits]) => {
+			let next = 0;
+			const records = sections
+				.recordsFromTemplate(compiled, sections.canonicalMarkers(compiled, template), () => next++)
+				.map((record, index) => {
+					const edit = edits.find(([at]) => at === index);
+					return edit ? { ...record, override: edit[1].split('\n') } : record;
+				});
+			return {
+				cards: sections
+					.sectionCards(compiled, records)
+					.map((card) => [
+						records.findIndex((record) => record.id === card.id),
+						card.name,
+						card.important,
+						card.body,
+						card.edited,
+						card.setup
+					]),
+				joined: sections.joinRecords(compiled, records)
+			};
+		});
 	});
 
 	expect(actual).toEqual(expected);
