@@ -1,0 +1,26 @@
+!!! Uplink
+hostname {{ HOSTNAME }}
+!
+interface {{ UPLINK }}
+ description {{ UPLINK_DESC }}
+ no shutdown ! why? not sent
+!
+!!! Access port
+interface GigabitEthernet1/0/1
+ description Desk 1? check the patch panel
+{% if VOICE_VLAN %}
+ switchport voice vlan {{ VOICE_VLAN }}
+{% elif DATA_VLAN %}
+ switchport access vlan {{ DATA_VLAN }}
+{% endif %}
+!
+!!! Management
+snmp-server location {{ SITE }}
+logging host {{ LOG HOST }}
+!
+!!! Banners
+banner motd ^
+{{ MOTD }}
+^
+banner exec #
+Welcome to {{ HOSTNAME }}
