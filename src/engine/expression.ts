@@ -27,7 +27,7 @@ type Apply = (current: Value, arg: string | null) => Value;
 
 export const EXPRESSION_RE = /\{\{(.+?)\}\}/g;
 const FILTER_RE = /^(\w+)(?:\(\s*['"](.*?)['"]\s*\))?$/;
-const VAR_NAME_RE = /^\w[\w.-]*$/;
+export const VAR_NAME_RE = /^\w[\w.-]*$/;
 
 function splitOnPipe(chain: string): string[] {
 	const parts: string[] = [];
