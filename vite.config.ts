@@ -6,6 +6,7 @@ import { csp } from './build/csp.ts';
 
 export default defineConfig({
 	plugins: [svelte(), viteSingleFile(), csp()],
+	// The polyfill calls fetch, and every current browser supports modulepreload.
 	build: { modulePreload: { polyfill: false } },
 	test: { include: ['**/*.test.ts'] }
 });

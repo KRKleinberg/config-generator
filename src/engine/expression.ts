@@ -9,12 +9,13 @@ export interface Expression {
 	readonly base: string;
 	readonly members: readonly string[] | null;
 	readonly filters: readonly Filter[];
-	// Filter parts that do not parse; evaluation skips them.
+	/** Filter parts that do not parse; evaluation skips them. */
 	readonly malformed: readonly string[];
 }
 
 export interface Evaluation {
 	readonly text: string;
+	/** False when the value is blank and no default filter applies. */
 	readonly filled: boolean;
 }
 
@@ -83,6 +84,7 @@ function map(current: Value, fn: (text: string) => string): Value {
 }
 
 const FILTERS: ReadonlyMap<string, Apply> = new Map<string, Apply>([
+	// Blank counts as unset, unlike Jinja's default, which only replaces undefined.
 	[
 		'default',
 		(current, arg) =>
@@ -116,7 +118,7 @@ export function evaluateExpression(content: string, values: Values): Evaluation 
 	return { text: current.list ? current.value.join(',') : current.value, filled };
 }
 
-// A list counts only when it names at least one variable and nothing else.
+/** A list counts only when it names at least one variable and nothing else. */
 export function isValidExpression(content: string): boolean {
 	const { base, members } = parseExpression(content);
 	const names = members?.filter((name) => name !== '');
@@ -136,7 +138,7 @@ export function expressionVariables(content: string): string[] {
 	return VAR_NAME_RE.test(base) ? [base] : [];
 }
 
-// Stands in for an unfilled value: the variables it needs, without filters.
+/** Stands in for an unfilled value: the variables it needs, without filters. */
 export function simplifyExpression(content: string): string {
 	const expr = content.trim();
 	const end = expr.indexOf(']');

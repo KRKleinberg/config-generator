@@ -1,8 +1,8 @@
 import { bannerCloses, bannerStart, commandPart } from './output.ts';
 import type { Syntax } from './syntax.ts';
 
-// line counts rows of the rendered text before output cleaning, comments and section headers included.
 export interface PasteWarning {
+	/** 0-based row in the rendered text before output cleaning, comments and section headers included. */
 	readonly line: number;
 	readonly message: string;
 }
@@ -24,6 +24,7 @@ function occurrences(text: string, part: string): number {
 	return text.split(part).length - 1;
 }
 
+/** text still holds values as tokens; restore puts them back to check what is sent. */
 export function pasteWarnings(
 	syntax: Syntax,
 	text: string,
@@ -58,6 +59,7 @@ export function pasteWarnings(
 		}
 		// Trailing whitespace is trimmed from the config, so it is never sent.
 		const sent = restore(command).trimEnd();
+		// Stripped indentation is never sent; banner text keeps its own.
 		const indent =
 			!continued && syntax.stripsIndent ? command.length - command.trimStart().length : 0;
 		const named = new Set<string>();

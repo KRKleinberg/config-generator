@@ -4,6 +4,7 @@ const COMMENT_LINES_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)/gm;
 const COMMENT_RE = /\{#[\s\S]*?#\}/g;
 // Each tag can match only one way, or a long line of tags backtracks exponentially.
 const TAG_LINE_RE = /^[ \t]*((?:\{%\s*(?:if\s[^%\n]*(?:\n\s*)?|else\s*|endif\s*)%\}[ \t]*)+)$/gm;
+// Innermost blocks only: a branch holds no other tag, so nested blocks resolve inside out.
 const IF_ELSE_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
 const IF_RE =

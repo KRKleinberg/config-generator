@@ -5,15 +5,11 @@
 		"target": "es2023",
 		"lib": ["ES2023"],
 		"types": ["node"],
-
-		/* Bundler mode */
 		"module": "nodenext",
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"moduleDetection": "force",
 		"noEmit": true,
-
-		/* Linting */
 		"erasableSyntaxOnly": true
 	},
 	"include": ["vite.config.ts", "playwright.config.ts", "build", "e2e"]

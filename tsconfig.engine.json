@@ -3,6 +3,7 @@
 	"compilerOptions": {
 		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.engine.tsbuildinfo",
 		"target": "es2023",
+		// No DOM or Node types, so the engine runs anywhere.
 		"lib": ["ES2023"],
 		"types": [],
 		"module": "nodenext",

@@ -2,10 +2,11 @@ import type { Syntax } from './syntax.ts';
 
 export interface BannerStart {
 	readonly delimiter: string | null;
+	/** Index of the command's last character: the delimiter, unless the banner ends with a closing line. */
 	readonly at: number;
 }
 
-// delimiter is null when the banner closes on its opening line.
+/** delimiter is null when the banner closes on its opening line. */
 export function bannerStart({ dialect }: Syntax, line: string): BannerStart | null {
 	const grammar = dialect.banner;
 	const match = grammar?.start.exec(line);
@@ -68,7 +69,7 @@ export function cleanFormatting({ dialect }: Syntax, text: string): string {
 	return dialect.generic ? lines.replace(/^\n+/, '').replace(/\n+$/, '') : lines.trim();
 }
 
-// Banner text keeps its badges; a banner's opening and closing lines lose theirs.
+/** Banner text keeps its badges; a banner's opening and closing lines lose theirs. */
 export function stripBadges(syntax: Syntax, text: string): string {
 	const fixedDelimiter = syntax.dialect.banner?.delimiter ?? null;
 	// A badge that starts inside a quoted string ends at the closing quote.
