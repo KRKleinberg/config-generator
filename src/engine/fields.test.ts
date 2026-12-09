@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFields, fieldError, fieldTypes, type FieldRules } from './fields.ts';
+import { buildFields, fieldError, fieldTypes, readVarsFile, type FieldRules } from './fields.ts';
 import { parseVarsFile } from './vars.ts';
 
 const rules = (overrides: Partial<FieldRules>): FieldRules => ({
@@ -86,7 +86,9 @@ describe('buildFields', () => {
 				'range = 2-1000',
 				'category = Management',
 				'requires = [MGMT_IP, MGMT_MASK]',
-				'error = Use a VLAN from 2 to 1000'
+				'error = Use a VLAN from 2 to 1000',
+				'[MGMT_IP]',
+				'[MGMT_MASK]'
 			].join('\n')
 		);
 
@@ -160,5 +162,26 @@ describe('buildFields', () => {
 		expect(messages("[A]\nregex = '^a$'\ndefault = b\n")).toEqual([
 			"`default` for 'A' fails its own `regex`"
 		]);
+	});
+});
+
+describe('readVarsFile', () => {
+	it('warns about returning categories, lone group members and unknown requires', () => {
+		const { issues } = readVarsFile(
+			'[A]\ncategory = One\n[B]\ncategory = Two\n[C]\n[D]\ncategory = One\ngroup = g\nrequires = [D, E]\n'
+		);
+
+		expect(issues.map(({ line, message }) => [line, message])).toEqual([
+			[7, "Category 'One' returns after 'Two', so the form shows its heading twice"],
+			[8, "Group 'g' has only one member"],
+			[9, "`requires` for 'D' names itself"],
+			[9, "`requires` for 'D' names 'E', which this file doesn't define"]
+		]);
+	});
+
+	it('lists file and field issues together in line order', () => {
+		const { issues } = readVarsFile('[A]\ntype = ip\nlabel = x\n[B]\n[B]\n');
+
+		expect(issues.map(({ line }) => line)).toEqual([2, 3, 5]);
 	});
 });
