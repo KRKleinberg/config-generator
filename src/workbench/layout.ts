@@ -37,30 +37,44 @@ export const frames: Record<Part, number> = {
 };
 
 /**
- * Picks the open side bars that fit beside a config at its minimum width. `open` lists them least
- * recently used first, and the most recently used get the room first.
+ * The side bars that stay open beside a config at its minimum width, and their widths. `open` lists
+ * them least recently used first. A side bar closes when it can't fit even alone at its minimum
+ * width, then the least recently used close until the rest fit at their minimum. Those shrink in the
+ * same order, each down to its minimum before the next one gives way.
  */
-export function dockSideBars(
+export function fitSideBars(
 	open: readonly SideBar[],
 	rowWidth: number,
 	widths: Readonly<Record<SideBar, number>>
-): ReadonlySet<SideBar> {
-	let room = rowWidth - fixedWidth - sizes.configMinWidth;
-	const docked = new Set<SideBar>();
+): { open: SideBar[]; widths: Record<SideBar, number> } {
+	const room = rowWidth - fixedWidth - sizes.configMinWidth;
+	const total = (sideBars: readonly SideBar[], size: Readonly<Record<SideBar, number>>) =>
+		sideBars.reduce((sum, sideBar) => sum + frames[sideBar] + size[sideBar], 0);
 
-	for (const sideBar of open.toReversed()) {
-		const width = frames[sideBar] + widths[sideBar];
-		if (width <= room) {
-			docked.add(sideBar);
-			room -= width;
-		}
+	let kept = open.filter((sideBar) => maxSideBarWidth(sideBar, rowWidth) >= minimumSizes[sideBar]);
+	while (kept.length > 0 && total(kept, minimumSizes) > room) kept = kept.slice(1);
+
+	const fitted = {
+		primarySideBar: widths.primarySideBar,
+		secondarySideBar: widths.secondarySideBar
+	};
+	let over = total(kept, widths) - room;
+	for (const sideBar of kept) {
+		if (over <= 0) break;
+		const cut = Math.min(over, fitted[sideBar] - minimumSizes[sideBar]);
+		fitted[sideBar] -= cut;
+		over -= cut;
 	}
-	return docked;
+	return { open: kept, widths: fitted };
 }
 
-/** Whether the panel fits under a config at its minimum height. */
-export function panelFits(rowHeight: number, panelHeight: number): boolean {
-	return rowHeight - frames.panel - panelHeight >= sizes.configMinHeight;
+/**
+ * The panel's height under a config at its minimum height, shrunk to fit. Null when even its
+ * minimum height doesn't fit.
+ */
+export function fitPanel(rowHeight: number, height: number): number | null {
+	const max = maxPanelHeight(rowHeight);
+	return max < minimumSizes.panel ? null : Math.min(height, max);
 }
 
 /** The tallest the panel can get while the config keeps its minimum height. */

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import {
 		defaultSizes,
-		dockSideBars,
+		fitPanel,
+		fitSideBars,
 		frames,
 		maxPanelHeight,
 		maxSideBarWidth,
 		minimumSizes,
-		panelFits,
 		parts,
 		resize,
 		resizeSideBar,
@@ -19,7 +19,7 @@
 	// Open side bars, least recently used first.
 	let sideBars = $state<SideBar[]>(['primarySideBar']);
 	let panelOpen = $state(false);
-	// A folded part shown in the config's place.
+	// An open part with no room beside the config, shown in its place.
 	let covering = $state<Part | null>(null);
 	let rowWidth = $state(0);
 	let rowHeight = $state(0);
@@ -39,21 +39,12 @@
 
 	let drag = $state.raw<{ part: Part; origin: number; from: Layout } | null>(null);
 
-	const docked = $derived(dockSideBars(sideBars, rowWidth, partSizes));
-	const panelDocked = $derived(panelOpen && panelFits(rowHeight, partSizes.panel));
+	const docked = $derived(new Set(sideBars.filter((sideBar) => sideBar !== covering)));
 	const shown = $derived<Record<Part, boolean>>({
-		primarySideBar: covering === 'primarySideBar' || docked.has('primarySideBar'),
-		panel: covering === 'panel' || (covering === null && panelDocked),
-		secondarySideBar: covering === 'secondarySideBar' || docked.has('secondarySideBar')
-	});
-
-	function fits(part: Part) {
-		return part === 'panel' ? panelDocked : docked.has(part);
-	}
-
-	// A covering part that gets room again moves beside the config.
-	$effect(() => {
-		if (covering && fits(covering)) covering = null;
+		primarySideBar: sideBars.includes('primarySideBar'),
+		// The panel sits under the config, so a side bar in the config's place hides it too.
+		panel: panelOpen && (covering === null || covering === 'panel'),
+		secondarySideBar: sideBars.includes('secondarySideBar')
 	});
 
 	$effect(() => {
@@ -71,14 +62,38 @@
 		else if (sideBars.includes(part)) sideBars = sideBars.filter((other) => other !== part);
 	}
 
+	// Parts that run out of room shrink for good, and close when even their minimum size doesn't fit.
+	// A covering part moves beside the config once it fits there.
+	function fit() {
+		if (covering !== null && hasRoom(covering)) covering = null;
+		const fitted = fitSideBars([...docked], rowWidth, partSizes);
+		sideBars = sideBars.filter((sideBar) => sideBar === covering || fitted.open.includes(sideBar));
+		partSizes.primarySideBar = fitted.widths.primarySideBar;
+		partSizes.secondarySideBar = fitted.widths.secondarySideBar;
+		if (!panelOpen || covering === 'panel') return;
+		const height = fitPanel(rowHeight, partSizes.panel);
+		if (height === null) panelOpen = false;
+		else partSizes.panel = height;
+	}
+
+	function fitToRow(row: HTMLElement) {
+		const observer = new ResizeObserver(() => {
+			rowWidth = row.clientWidth;
+			rowHeight = row.clientHeight;
+			fit();
+		});
+		observer.observe(row);
+		return () => observer.disconnect();
+	}
+
 	function toggle(part: Part) {
-		if (covering === part) {
-			covering = null;
-		} else if (shown[part]) {
+		if (shown[part]) {
+			if (covering === part) covering = null;
 			setOpen(part, false);
 		} else {
 			setOpen(part, true);
-			covering = fits(part) ? null : part;
+			covering = hasRoom(part) ? null : part;
+			fit();
 		}
 	}
 
@@ -249,7 +264,7 @@
 			{/each}
 		</div>
 	</header>
-	<div class="cards" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight}>
+	<div class="cards" {@attach fitToRow}>
 		<div class="card primary">
 			<nav class="activity-bar" aria-label="Activity Bar">Activity bar</nav>
 			<div
