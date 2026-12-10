@@ -121,3 +121,67 @@ test.describe('side bars that do not fit beside the config', () => {
 		await expect(primary.part).toBeVisible();
 	});
 });
+
+test.describe('parts that do not fit even alone', () => {
+	const tiny = { width: 640, height: 800 };
+
+	test('fold, and cover the config while opened', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const main = page.getByRole('main');
+		await page.setViewportSize(tiny);
+		await expect(primary.part).toBeHidden();
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
+		await expect(main).toHaveAccessibleName('Config');
+
+		await primary.button.click();
+		await expect(main).toHaveAccessibleName('Primary Side Bar');
+		await expect(main).toBeFocused();
+
+		await primary.button.click();
+		await expect(main).toHaveAccessibleName('Config');
+		await expect(primary.part).toBeHidden();
+	});
+
+	test('switch when the other side bar is opened', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await page.setViewportSize(tiny);
+		await primary.button.click();
+		await sideBar(page, 'Secondary Side Bar').button.click();
+
+		await expect(page.getByRole('main')).toHaveAccessibleName('Secondary Side Bar');
+		await expect(primary.part).toBeHidden();
+	});
+
+	test('give way to the config when the panel is opened', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await page.setViewportSize(tiny);
+		await primary.button.click();
+		await page.getByRole('button', { name: 'Panel', exact: true }).click();
+
+		await expect(page.getByRole('main')).toHaveAccessibleName('Config');
+		await expect(page.getByRole('region', { name: 'Panel', exact: true })).toBeVisible();
+		await expect(primary.part).toBeHidden();
+	});
+
+	test('move beside the config when there is room', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await page.setViewportSize(tiny);
+		await primary.button.click();
+
+		await page.setViewportSize(size);
+		await expect(page.getByRole('main')).toHaveAccessibleName('Config');
+		await expect(primary.part).toBeVisible();
+	});
+
+	test('cover with the panel in a short window', async ({ page }) => {
+		const button = page.getByRole('button', { name: 'Panel', exact: true });
+		const main = page.getByRole('main');
+		await page.setViewportSize({ width: 1280, height: 400 });
+		await button.click();
+		await expect(main).toHaveAccessibleName('Panel');
+
+		await button.click();
+		await expect(main).toHaveAccessibleName('Config');
+		await expect(page.getByRole('region', { name: 'Panel', exact: true })).toBeHidden();
+	});
+});

@@ -7,7 +7,8 @@ export const sizes = {
 	sideBar: 280,
 	panel: 200,
 	gap: 4,
-	configMinWidth: 480
+	configMinWidth: 480,
+	configMinHeight: 200
 };
 
 // Cards have a 1px edge, and parts that share a card are split by a 1px line.
@@ -20,7 +21,7 @@ const sideBarWidth: Record<SideBar, number> = {
 
 /**
  * Picks the open side bars that fit beside a config at its minimum width. `open` lists them least
- * recently used first; the most recently used always stays, and the rest fold from the oldest.
+ * recently used first, and the most recently used get the room first.
  */
 export function dockSideBars(open: readonly SideBar[], rowWidth: number): ReadonlySet<SideBar> {
 	// Window margins, the activity bar's card, and the gap before the config.
@@ -29,10 +30,15 @@ export function dockSideBars(open: readonly SideBar[], rowWidth: number): Readon
 	const docked = new Set<SideBar>();
 
 	for (const sideBar of open.toReversed()) {
-		if (docked.size === 0 || sideBarWidth[sideBar] <= room) {
+		if (sideBarWidth[sideBar] <= room) {
 			docked.add(sideBar);
 			room -= sideBarWidth[sideBar];
 		}
 	}
 	return docked;
+}
+
+/** Whether the panel fits under a config at its minimum height. */
+export function panelFits(rowHeight: number): boolean {
+	return rowHeight - sizes.gap - sizes.panel >= sizes.configMinHeight;
 }

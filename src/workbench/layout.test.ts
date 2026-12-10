@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dockSideBars } from './layout.ts';
+import { dockSideBars, panelFits } from './layout.ts';
 
 // Margins 8, activity bar card 42, gap 4, config 480, primary side bar 281, secondary card 286.
 const bothFit = 1101;
@@ -20,14 +20,25 @@ describe('dockSideBars', () => {
 		);
 	});
 
-	it('keeps the most recently used side bar even when it does not fit', () => {
-		expect(dockSideBars(['primarySideBar'], 640)).toEqual(new Set(['primarySideBar']));
-		expect(dockSideBars(['primarySideBar', 'secondarySideBar'], 640)).toEqual(
-			new Set(['secondarySideBar'])
+	it('folds a side bar that does not fit even alone', () => {
+		expect(dockSideBars(['primarySideBar'], 814)).toEqual(new Set());
+		expect(dockSideBars(['primarySideBar'], 815)).toEqual(new Set(['primarySideBar']));
+	});
+
+	it('docks an older side bar that fits when the newest does not', () => {
+		expect(dockSideBars(['primarySideBar', 'secondarySideBar'], 815)).toEqual(
+			new Set(['primarySideBar'])
 		);
 	});
 
 	it('docks nothing when no side bar is open', () => {
 		expect(dockSideBars([], 1920)).toEqual(new Set());
+	});
+});
+
+describe('panelFits', () => {
+	it('fits the panel while the config keeps its minimum height', () => {
+		expect(panelFits(404)).toBe(true);
+		expect(panelFits(403)).toBe(false);
 	});
 });

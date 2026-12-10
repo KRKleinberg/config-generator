@@ -1,16 +1,34 @@
 <script lang="ts">
-	import { dockSideBars, sizes, type Part, type SideBar } from './workbench/layout.ts';
+	import { dockSideBars, panelFits, sizes, type Part, type SideBar } from './workbench/layout.ts';
 
 	// Open side bars, least recently used first.
 	let sideBars = $state<SideBar[]>(['primarySideBar']);
 	let panelOpen = $state(false);
+	// A folded part shown in the config's place.
+	let covering = $state<Part | null>(null);
 	let rowWidth = $state(0);
+	let rowHeight = $state(0);
+	const elements: Partial<Record<Part, HTMLElement>> = $state({});
 
 	const docked = $derived(dockSideBars(sideBars, rowWidth));
+	const panelDocked = $derived(panelOpen && panelFits(rowHeight));
 	const shown = $derived<Record<Part, boolean>>({
-		primarySideBar: docked.has('primarySideBar'),
-		panel: panelOpen,
-		secondarySideBar: docked.has('secondarySideBar')
+		primarySideBar: covering === 'primarySideBar' || docked.has('primarySideBar'),
+		panel: covering === 'panel' || (covering === null && panelDocked),
+		secondarySideBar: covering === 'secondarySideBar' || docked.has('secondarySideBar')
+	});
+
+	function fits(part: Part) {
+		return part === 'panel' ? panelDocked : docked.has(part);
+	}
+
+	// A covering part that gets room again moves beside the config.
+	$effect(() => {
+		if (covering && fits(covering)) covering = null;
+	});
+
+	$effect(() => {
+		if (covering) elements[covering]?.focus();
 	});
 
 	function use(sideBar: SideBar) {
@@ -19,30 +37,43 @@
 	}
 
 	function toggle(part: Part) {
-		if (part === 'panel') panelOpen = !panelOpen;
-		else if (shown[part]) sideBars = sideBars.filter((open) => open !== part);
-		else use(part);
+		if (covering === part) {
+			covering = null;
+		} else if (shown[part]) {
+			if (part === 'panel') panelOpen = false;
+			else sideBars = sideBars.filter((open) => open !== part);
+		} else {
+			if (part === 'panel') panelOpen = true;
+			else use(part);
+			covering = fits(part) ? null : part;
+		}
 	}
 
-	// Icon paths on a 16 px grid: the divider, and the pane that fills while the part shows.
-	const toggles: { part: Part; label: string; divider: string; pane: string }[] = [
+	interface Icon {
+		divider: string;
+		pane: string;
+	}
+
+	// Icon paths on a 16 px grid: the divider, and the pane that fills while the part shows. A part
+	// covering the config fills most of the frame.
+	const toggles: { part: Part; label: string; icon: Icon; coverIcon: Icon }[] = [
 		{
 			part: 'primarySideBar',
 			label: 'Primary Side Bar',
-			divider: 'M5.5 2v12',
-			pane: 'M2 2h3v12H2z'
+			icon: { divider: 'M5.5 2v12', pane: 'M2 2h3v12H2z' },
+			coverIcon: { divider: 'M10.5 2v12', pane: 'M2 2h8v12H2z' }
 		},
 		{
 			part: 'panel',
 			label: 'Panel',
-			divider: 'M2 10.5h12',
-			pane: 'M2 11h12v3H2z'
+			icon: { divider: 'M2 10.5h12', pane: 'M2 11h12v3H2z' },
+			coverIcon: { divider: 'M2 5.5h12', pane: 'M2 6h12v8H2z' }
 		},
 		{
 			part: 'secondarySideBar',
 			label: 'Secondary Side Bar',
-			divider: 'M10.5 2v12',
-			pane: 'M11 2h3v12h-3z'
+			icon: { divider: 'M10.5 2v12', pane: 'M11 2h3v12h-3z' },
+			coverIcon: { divider: 'M5.5 2v12', pane: 'M6 2h8v12H6z' }
 		}
 	];
 </script>
@@ -59,7 +90,8 @@
 		<span>Menus</span>
 		<span class="search">Search</span>
 		<div class="layout-controls">
-			{#each toggles as { part, label, divider, pane } (part)}
+			{#each toggles as { part, label, icon, coverIcon } (part)}
+				{@const { divider, pane } = covering === part ? coverIcon : icon}
 				<button
 					type="button"
 					aria-label={label}
@@ -75,35 +107,53 @@
 			{/each}
 		</div>
 	</header>
-	<div class="cards" bind:clientWidth={rowWidth}>
+	<div class="cards" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight}>
 		<div class="card primary">
 			<nav class="activity-bar" aria-label="Activity Bar">Activity bar</nav>
-			<aside
+			<div
 				class="primary-side-bar"
+				class:cover={covering === 'primarySideBar'}
+				role={covering === 'primarySideBar' ? 'main' : 'complementary'}
 				aria-label="Primary Side Bar"
+				tabindex="-1"
 				hidden={!shown.primarySideBar}
+				bind:this={elements.primarySideBar}
 				onpointerdown={() => use('primarySideBar')}
 				onfocusin={() => use('primarySideBar')}
 			>
 				Primary side bar
-			</aside>
+			</div>
 		</div>
-		<div class="center">
-			<main class="card editor">
+		<div class="center" hidden={covering !== null && covering !== 'panel'}>
+			<main class="card editor" aria-label="Config" hidden={covering === 'panel'}>
 				<div class="tabs">Tabs</div>
 				<div class="config">Config</div>
 			</main>
-			<section class="card panel" aria-label="Panel" hidden={!shown.panel}>Panel</section>
+			<section
+				class="card panel"
+				class:cover={covering === 'panel'}
+				role={covering === 'panel' ? 'main' : undefined}
+				aria-label="Panel"
+				tabindex="-1"
+				hidden={!shown.panel}
+				bind:this={elements.panel}
+			>
+				Panel
+			</section>
 		</div>
 		<div class="card secondary" hidden={!shown.secondarySideBar}>
-			<aside
+			<div
 				class="secondary-side-bar"
+				class:cover={covering === 'secondarySideBar'}
+				role={covering === 'secondarySideBar' ? 'main' : 'complementary'}
 				aria-label="Secondary Side Bar"
+				tabindex="-1"
+				bind:this={elements.secondarySideBar}
 				onpointerdown={() => use('secondarySideBar')}
 				onfocusin={() => use('secondarySideBar')}
 			>
 				Secondary side bar
-			</aside>
+			</div>
 		</div>
 	</div>
 	<footer class="status-bar">Status bar</footer>
@@ -156,11 +206,6 @@
 
 	.layout-controls button:hover {
 		background: var(--color-hover);
-	}
-
-	.layout-controls button:focus-visible {
-		outline: 1px solid var(--color-focus);
-		outline-offset: -1px;
 	}
 
 	svg {
@@ -244,5 +289,11 @@
 	.panel {
 		flex: none;
 		height: var(--size-panel);
+	}
+
+	/* A folded part shown in the config's place takes the config's room. */
+	.cover,
+	.card:has(> .cover) {
+		flex: 1;
 	}
 </style>
