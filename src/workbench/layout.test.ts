@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	defaultSizes,
-	dockSideBars,
+	fitPanel,
+	fitSideBars,
 	maxPanelHeight,
 	maxSideBarWidth,
-	panelFits,
 	resize,
 	resizeSideBar,
 	toggleDefaultSize
@@ -14,51 +14,64 @@ import {
 const bothFit = 1101;
 const both = new Set(['primarySideBar', 'secondarySideBar'] as const);
 
-describe('dockSideBars', () => {
-	it('docks both side bars when they fit beside the config at its minimum width', () => {
-		expect(dockSideBars(['primarySideBar', 'secondarySideBar'], bothFit, defaultSizes)).toEqual(
-			new Set(['primarySideBar', 'secondarySideBar'])
-		);
+describe('fitSideBars', () => {
+	const open = ['primarySideBar', 'secondarySideBar'] as const;
+
+	it('keeps side bars as they are when they fit', () => {
+		expect(fitSideBars(open, bothFit, defaultSizes)).toEqual({
+			open: ['primarySideBar', 'secondarySideBar'],
+			widths: { primarySideBar: 280, secondarySideBar: 280 }
+		});
 	});
 
-	it('folds the least recently used side bar first', () => {
-		expect(dockSideBars(['primarySideBar', 'secondarySideBar'], bothFit - 1, defaultSizes)).toEqual(
-			new Set(['secondarySideBar'])
-		);
-		expect(dockSideBars(['secondarySideBar', 'primarySideBar'], bothFit - 1, defaultSizes)).toEqual(
-			new Set(['primarySideBar'])
-		);
+	it('shrinks the least recently used side bar first, down to its minimum', () => {
+		expect(fitSideBars(open, bothFit - 50, defaultSizes).widths).toEqual({
+			primarySideBar: 230,
+			secondarySideBar: 280
+		});
+		expect(fitSideBars(open, bothFit - 100, defaultSizes).widths).toEqual({
+			primarySideBar: 200,
+			secondarySideBar: 260
+		});
+		expect(fitSideBars(open.toReversed(), bothFit - 50, defaultSizes).widths).toEqual({
+			primarySideBar: 280,
+			secondarySideBar: 230
+		});
 	});
 
-	it('folds a side bar that does not fit even alone', () => {
-		expect(dockSideBars(['primarySideBar'], 814, defaultSizes)).toEqual(new Set());
-		expect(dockSideBars(['primarySideBar'], 815, defaultSizes)).toEqual(
-			new Set(['primarySideBar'])
-		);
+	it('closes the least recently used side bar once both are at their minimum', () => {
+		expect(fitSideBars(open, 941, defaultSizes)).toEqual({
+			open: ['primarySideBar', 'secondarySideBar'],
+			widths: { primarySideBar: 200, secondarySideBar: 200 }
+		});
+		expect(fitSideBars(open, 940, defaultSizes)).toEqual({
+			open: ['secondarySideBar'],
+			widths: { primarySideBar: 280, secondarySideBar: 280 }
+		});
 	});
 
-	it('docks an older side bar that fits when the newest does not', () => {
-		expect(dockSideBars(['primarySideBar', 'secondarySideBar'], 815, defaultSizes)).toEqual(
-			new Set(['primarySideBar'])
-		);
+	it('closes a side bar that does not fit even alone, and keeps one that does', () => {
+		expect(fitSideBars(open, 737, defaultSizes)).toEqual({
+			open: ['primarySideBar'],
+			widths: { primarySideBar: 202, secondarySideBar: 280 }
+		});
+		expect(fitSideBars(open, 734, defaultSizes).open).toEqual([]);
 	});
 
-	it('makes room for a side bar at the width the user set', () => {
-		const widths = { ...defaultSizes, primarySideBar: 380 };
-		expect(dockSideBars(['primarySideBar'], 915, widths)).toEqual(new Set(['primarySideBar']));
-		expect(dockSideBars(['primarySideBar'], 914, widths)).toEqual(new Set());
-	});
-
-	it('docks nothing when no side bar is open', () => {
-		expect(dockSideBars([], 1920, defaultSizes)).toEqual(new Set());
+	it('closes every side bar in a row narrower than the config', () => {
+		expect(fitSideBars(open, 400, defaultSizes).open).toEqual([]);
 	});
 });
 
-describe('panelFits', () => {
-	it('fits the panel while the config keeps its minimum height', () => {
-		expect(panelFits(404, 200)).toBe(true);
-		expect(panelFits(403, 200)).toBe(false);
-		expect(panelFits(304, 100)).toBe(true);
+describe('fitPanel', () => {
+	it('shrinks the panel while the config keeps its minimum height', () => {
+		expect(fitPanel(404, 200)).toBe(200);
+		expect(fitPanel(404, 300)).toBe(200);
+		expect(fitPanel(304, 200)).toBe(100);
+	});
+
+	it('closes the panel when even its minimum height does not fit', () => {
+		expect(fitPanel(303, 200)).toBeNull();
 	});
 });
 
