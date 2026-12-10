@@ -1,5 +1,20 @@
 <script lang="ts">
-	import { dockSideBars, panelFits, sizes, type Part, type SideBar } from './workbench/layout.ts';
+	import {
+		defaultSizes,
+		dockSideBars,
+		frames,
+		maxPanelHeight,
+		maxSideBarWidth,
+		minimumSizes,
+		panelFits,
+		parts,
+		resize,
+		resizeSideBar,
+		sizes,
+		toggleDefaultSize,
+		type Part,
+		type SideBar
+	} from './workbench/layout.ts';
 
 	// Open side bars, least recently used first.
 	let sideBars = $state<SideBar[]>(['primarySideBar']);
@@ -9,9 +24,23 @@
 	let rowWidth = $state(0);
 	let rowHeight = $state(0);
 	const elements: Partial<Record<Part, HTMLElement>> = $state({});
+	const partSizes = $state({ ...defaultSizes });
+	// Sizes a double-click on a sash goes back to from the default size.
+	const savedSizes = { ...defaultSizes };
 
-	const docked = $derived(dockSideBars(sideBars, rowWidth));
-	const panelDocked = $derived(panelOpen && panelFits(rowHeight));
+	// The layout a resize starts from.
+	interface Layout {
+		sizes: Record<Part, number>;
+		sideBars: SideBar[];
+		panelOpen: boolean;
+		docked: ReadonlySet<SideBar>;
+		shown: Record<Part, boolean>;
+	}
+
+	let drag = $state.raw<{ part: Part; origin: number; from: Layout } | null>(null);
+
+	const docked = $derived(dockSideBars(sideBars, rowWidth, partSizes));
+	const panelDocked = $derived(panelOpen && panelFits(rowHeight, partSizes.panel));
 	const shown = $derived<Record<Part, boolean>>({
 		primarySideBar: covering === 'primarySideBar' || docked.has('primarySideBar'),
 		panel: covering === 'panel' || (covering === null && panelDocked),
@@ -36,17 +65,110 @@
 		sideBars = [...sideBars.filter((open) => open !== sideBar), sideBar];
 	}
 
+	function setOpen(part: Part, open: boolean) {
+		if (part === 'panel') panelOpen = open;
+		else if (open) use(part);
+		else if (sideBars.includes(part)) sideBars = sideBars.filter((other) => other !== part);
+	}
+
 	function toggle(part: Part) {
 		if (covering === part) {
 			covering = null;
 		} else if (shown[part]) {
-			if (part === 'panel') panelOpen = false;
-			else sideBars = sideBars.filter((open) => open !== part);
+			setOpen(part, false);
 		} else {
-			if (part === 'panel') panelOpen = true;
-			else use(part);
+			setOpen(part, true);
 			covering = fits(part) ? null : part;
 		}
+	}
+
+	function hasRoom(part: Part) {
+		const max = part === 'panel' ? maxPanelHeight(rowHeight) : maxSideBarWidth(part, rowWidth);
+		return max >= minimumSizes[part];
+	}
+
+	// A hidden part opens by dragging the edge it sits behind. The secondary side bar's edge is the
+	// window's, so it opens from its button only.
+	function resizable(part: Part) {
+		if (drag?.part === part) return true;
+		if (covering !== null) return false;
+		return shown[part] || (part !== 'secondarySideBar' && hasRoom(part));
+	}
+
+	function currentLayout(): Layout {
+		return { sizes: { ...partSizes }, sideBars: [...sideBars], panelOpen, docked, shown };
+	}
+
+	function restore(layout: Layout) {
+		Object.assign(partSizes, layout.sizes);
+		sideBars = [...layout.sideBars];
+		panelOpen = layout.panelOpen;
+	}
+
+	// Counting from the start of the drag lets a part collapsed on the way reopen when it comes back.
+	function resizeBy(part: Part, delta: number, from: Layout) {
+		restore(from);
+		// A hidden part starts short by its frame, so once open its edge stays under the pointer.
+		const start = from.shown[part] ? from.sizes[part] : -frames[part];
+		const result: Partial<Record<Part, number | null>> =
+			part === 'panel'
+				? { panel: resize(start, delta, minimumSizes.panel, maxPanelHeight(rowHeight)) }
+				: resizeSideBar(part, delta, { ...from.sizes, [part]: start }, from.docked, rowWidth);
+		if (result[part] === null && !from.shown[part]) return;
+
+		for (const changed of parts) {
+			const size = result[changed];
+			// A collapsed part reopens later at the size it had before.
+			if (size === null) setOpen(changed, false);
+			else if (size !== undefined) partSizes[changed] = size;
+		}
+		if (result[part] !== null) setOpen(part, true);
+	}
+
+	function startResize(event: PointerEvent & { currentTarget: HTMLElement }, part: Part) {
+		if (event.button !== 0) return;
+		// Keeps the drag from selecting text.
+		event.preventDefault();
+		event.currentTarget.setPointerCapture(event.pointerId);
+		drag = {
+			part,
+			origin: part === 'panel' ? event.clientY : event.clientX,
+			from: currentLayout()
+		};
+	}
+
+	function moveResize(event: PointerEvent) {
+		if (!drag) return;
+		const { part, origin, from } = drag;
+		// Each part grows away from the config.
+		const delta =
+			part === 'panel'
+				? origin - event.clientY
+				: part === 'primarySideBar'
+					? event.clientX - origin
+					: origin - event.clientX;
+		resizeBy(part, delta, from);
+	}
+
+	// Grips on the sashes show while the pointer moves, and fade once it rests.
+	let gripsShown = $state(false);
+	let gripTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function showGrips() {
+		gripsShown = true;
+		clearTimeout(gripTimer);
+		gripTimer = setTimeout(() => (gripsShown = false), 1000);
+	}
+
+	function toggleSize(part: Part) {
+		if (!shown[part]) return;
+		const { size, saved } = toggleDefaultSize(
+			partSizes[part],
+			defaultSizes[part],
+			savedSizes[part]
+		);
+		savedSizes[part] = saved;
+		resizeBy(part, size - partSizes[part], currentLayout());
 	}
 
 	interface Icon {
@@ -78,13 +200,33 @@
 	];
 </script>
 
+<svelte:window onpointermove={showGrips} />
+
 <div
 	class="workbench"
 	style:--size-activity-bar="{sizes.activityBar}px"
-	style:--size-side-bar="{sizes.sideBar}px"
-	style:--size-panel="{sizes.panel}px"
+	style:--size-primary-side-bar="{partSizes.primarySideBar}px"
+	style:--size-secondary-side-bar="{partSizes.secondarySideBar}px"
+	style:--size-panel="{partSizes.panel}px"
 	style:--size-gap="{sizes.gap}px"
+	style:cursor={drag && (drag.part === 'panel' ? 'ns-resize' : 'ew-resize')}
+	class:resizing={drag !== null}
+	class:grips={gripsShown}
 >
+	{#snippet sash(part: Part)}
+		<div
+			class="sash {part === 'panel' ? 'horizontal' : 'vertical'}"
+			class:active={drag?.part === part}
+			class:no-grip={part === 'panel' && !shown.panel}
+			role="separator"
+			aria-hidden="true"
+			hidden={!resizable(part)}
+			onpointerdown={(event) => startResize(event, part)}
+			onpointermove={moveResize}
+			onlostpointercapture={() => (drag = null)}
+			ondblclick={() => toggleSize(part)}
+		></div>
+	{/snippet}
 	<header class="top-bar">
 		<h1 class="visually-hidden">Config Generator</h1>
 		<span>Menus</span>
@@ -124,11 +266,13 @@
 				Primary side bar
 			</div>
 		</div>
+		{@render sash('primarySideBar')}
 		<div class="center" hidden={covering !== null && covering !== 'panel'}>
 			<main class="card editor" aria-label="Config" hidden={covering === 'panel'}>
 				<div class="tabs">Tabs</div>
 				<div class="config">Config</div>
 			</main>
+			{@render sash('panel')}
 			<section
 				class="card panel"
 				class:cover={covering === 'panel'}
@@ -141,6 +285,7 @@
 				Panel
 			</section>
 		</div>
+		{@render sash('secondarySideBar')}
 		<div class="card secondary" hidden={!shown.secondarySideBar}>
 			<div
 				class="secondary-side-bar"
@@ -283,12 +428,103 @@
 	.primary-side-bar,
 	.secondary-side-bar {
 		flex: none;
-		width: var(--size-side-bar);
+	}
+
+	.primary-side-bar {
+		width: var(--size-primary-side-bar);
+	}
+
+	.secondary-side-bar {
+		width: var(--size-secondary-side-bar);
 	}
 
 	.panel {
 		flex: none;
 		height: var(--size-panel);
+	}
+
+	/* Sashes sit in the gaps between parts without taking room of their own. */
+	.sash {
+		/* Above the status bar, where the panel's sash sits while the panel is hidden. */
+		position: relative;
+		z-index: 1;
+		display: grid;
+		flex: none;
+		place-items: center;
+		/* Round ends on the hover line. */
+		border-radius: calc(var(--size-gap) / 2);
+		touch-action: none;
+		transition: background-color 0.1s ease-out;
+	}
+
+	.vertical {
+		width: var(--size-gap);
+		margin-inline: calc(-1 * var(--size-gap));
+		cursor: ew-resize;
+	}
+
+	.horizontal {
+		height: var(--size-gap);
+		margin-block: calc(-1 * var(--size-gap));
+		cursor: ns-resize;
+	}
+
+	/* Three 2px dots, 5px apart. */
+	.sash::after {
+		width: 2px;
+		height: 2px;
+		content: '';
+		background: var(--color-grip);
+		border-radius: 50%;
+		opacity: 0;
+		transition: opacity 0.2s ease-out;
+	}
+
+	.vertical::after {
+		box-shadow:
+			0 -5px var(--color-grip),
+			0 5px var(--color-grip);
+	}
+
+	.horizontal::after {
+		box-shadow:
+			-5px 0 var(--color-grip),
+			5px 0 var(--color-grip);
+	}
+
+	.grips .sash::after {
+		opacity: 1;
+	}
+
+	/* The hidden panel's sash borders the status bar rather than a gap. */
+	.no-grip::after {
+		display: none;
+	}
+
+	/* The line takes the grip's place once the pointer rests on a sash, and at once in a drag. */
+	.sash:hover {
+		background: var(--color-sash);
+		transition-delay: 0.3s;
+	}
+
+	.grips .sash:hover::after {
+		opacity: 0;
+		transition-delay: 0.3s;
+	}
+
+	.sash.active {
+		background: var(--color-sash);
+		transition-delay: 0s;
+	}
+
+	.grips .sash.active::after {
+		opacity: 0;
+		transition-delay: 0s;
+	}
+
+	/* The pointer can run ahead of the sash, so the whole workbench keeps the resize cursor. */
+	.resizing :global(*) {
+		cursor: inherit !important;
 	}
 
 	/* A folded part shown in the config's place takes the config's room. */

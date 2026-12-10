@@ -9,6 +9,8 @@
 	--color-text-muted: #959da5;
 	--color-hover: #5a5d5e50;
 	--color-focus: #2563eb;
+	--color-sash: var(--color-focus);
+	--color-grip: #d1d5da66;
 
 	--font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 	--font-size-ui: 13px;

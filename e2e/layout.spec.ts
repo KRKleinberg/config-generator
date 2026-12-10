@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -183,5 +183,146 @@ test.describe('parts that do not fit even alone', () => {
 		await button.click();
 		await expect(main).toHaveAccessibleName('Config');
 		await expect(page.getByRole('region', { name: 'Panel', exact: true })).toBeHidden();
+	});
+});
+
+test.describe('resizing', () => {
+	// The middle of the 4px strip on one side of a card, where its sash is.
+	async function sash(card: Locator, side: 'left' | 'right' | 'top' | 'bottom') {
+		const box = await card.boundingBox();
+		if (!box) throw new Error('The card is hidden');
+		const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		if (side === 'left') return { ...middle, x: box.x - 2 };
+		if (side === 'right') return { ...middle, x: box.x + box.width + 2 };
+		if (side === 'top') return { ...middle, y: box.y - 2 };
+		return { ...middle, y: box.y + box.height + 2 };
+	}
+
+	async function drag(
+		page: Page,
+		from: { x: number; y: number },
+		moves: readonly { x?: number; y?: number }[]
+	) {
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		for (const move of moves) await page.mouse.move(from.x + (move.x ?? 0), from.y + (move.y ?? 0));
+		await page.mouse.up();
+	}
+
+	const width = async (locator: Locator) => (await locator.boundingBox())?.width;
+
+	test('side bars grow until the config reaches its minimum width', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 100 }]);
+		expect(await width(primary.part)).toBe(380);
+
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 2000 }]);
+		expect(await width(page.getByRole('main'))).toBe(480);
+	});
+
+	test('pushing against the config shrinks the other side bar, then collapses it', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await secondary.button.click();
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 250 }]);
+		expect(await width(secondary.part)).toBe(209);
+		expect(await width(page.getByRole('main'))).toBe(480);
+
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 300 }, { x: 0 }]);
+		expect(await width(secondary.part)).toBe(209);
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 300 }]);
+		await expect(secondary.part).toBeHidden();
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
+	});
+
+	test('a part dragged past half its minimum collapses, and dragging back reopens it', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: -60 }, { x: -190 }]);
+		await expect(primary.part).toBeHidden();
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
+
+		await primary.button.click();
+		expect(await width(primary.part)).toBe(280);
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: -190 }, { x: -60 }]);
+		expect(await width(primary.part)).toBe(220);
+	});
+
+	test('double-clicking a sash switches between the default size and yours', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await drag(page, await sash(card, 'right'), [{ x: 100 }]);
+
+		const { x, y } = await sash(card, 'right');
+		await page.mouse.dblclick(x, y);
+		expect(await width(primary.part)).toBe(280);
+		await page.mouse.dblclick(x - 100, y);
+		expect(await width(primary.part)).toBe(380);
+	});
+
+	test('the panel grows upward', async ({ page }) => {
+		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		await page.getByRole('button', { name: 'Panel', exact: true }).click();
+		await drag(page, await sash(panel, 'top'), [{ y: -100 }]);
+		expect((await panel.boundingBox())?.height).toBe(300);
+	});
+
+	test('dragging the left edge of the config opens the hidden primary side bar', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const config = page.getByRole('main');
+		await primary.button.click();
+		await drag(page, await sash(config, 'left'), [{ x: 40 }]);
+		await expect(primary.part).toBeHidden();
+
+		await drag(page, await sash(config, 'left'), [{ x: 120 }, { x: 301 }]);
+		expect(await width(primary.part)).toBe(300);
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	test('dragging the bottom edge of the config opens the hidden panel', async ({ page }) => {
+		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		await drag(page, await sash(page.getByRole('main'), 'bottom'), [{ y: -40 }]);
+		await expect(panel).toBeHidden();
+
+		await drag(page, await sash(page.getByRole('main'), 'bottom'), [{ y: -80 }, { y: -204 }]);
+		expect((await panel.boundingBox())?.height).toBe(200);
+	});
+
+	test('the hidden secondary side bar does not open from the edge of the window', async ({
+		page
+	}) => {
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await drag(page, await sash(page.getByRole('main'), 'right'), [{ x: -300 }]);
+		await expect(secondary.part).toBeHidden();
+	});
+
+	test('a short drag leaves a folded side bar to come back when there is room', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 100 }]);
+		await sideBar(page, 'Secondary Side Bar').button.click();
+		await page.setViewportSize({ width: 1150, height: size.height });
+		await expect(primary.part).toBeHidden();
+
+		await drag(page, await sash(page.getByRole('main'), 'left'), [{ x: 40 }]);
+		await page.setViewportSize(size);
+		expect(await width(primary.part)).toBe(380);
+	});
+
+	test('a folded side bar comes back at the width you set', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 100 }]);
+		await sideBar(page, 'Secondary Side Bar').button.click();
+
+		await page.setViewportSize({ width: 1150, height: size.height });
+		await expect(primary.part).toBeHidden();
+		await page.setViewportSize(size);
+		expect(await width(primary.part)).toBe(380);
 	});
 });
