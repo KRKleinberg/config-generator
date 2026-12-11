@@ -8,6 +8,8 @@
 		type Mode
 	} from './workbench/commands.ts';
 	import CommandPalette from './workbench/CommandPalette.svelte';
+	import MenuBar from './workbench/MenuBar.svelte';
+	import type { Menu } from './workbench/menus.ts';
 	import {
 		defaultSizes,
 		fitPanel,
@@ -207,29 +209,26 @@
 
 	// Icon paths on a 16 px grid: the divider, and the pane that fills while the part shows. A part
 	// covering the config fills most of the frame.
-	const toggles: { part: Part; label: string; keys: string; icon: Icon; coverIcon: Icon }[] = [
-		{
-			part: 'primarySideBar',
+	const toggles: Record<Part, { label: string; keys: string; icon: Icon; coverIcon: Icon }> = {
+		primarySideBar: {
 			label: 'Primary Side Bar',
 			keys: platformKeys('Mod+B'),
 			icon: { divider: 'M5.5 2v12', pane: 'M2 2h3v12H2z' },
 			coverIcon: { divider: 'M10.5 2v12', pane: 'M2 2h8v12H2z' }
 		},
-		{
-			part: 'panel',
+		panel: {
 			label: 'Panel',
 			keys: platformKeys('Mod+J'),
 			icon: { divider: 'M2 10.5h12', pane: 'M2 11h12v3H2z' },
 			coverIcon: { divider: 'M2 5.5h12', pane: 'M2 6h12v8H2z' }
 		},
-		{
-			part: 'secondarySideBar',
+		secondarySideBar: {
 			label: 'Secondary Side Bar',
 			keys: platformKeys('Mod+Alt+B'),
 			icon: { divider: 'M10.5 2v12', pane: 'M11 2h3v12h-3z' },
 			coverIcon: { divider: 'M5.5 2v12', pane: 'M6 2h8v12H6z' }
 		}
-	];
+	};
 
 	let palette = $state<{ open: (source: HTMLElement, text: string) => void }>();
 	let search = $state<HTMLElement>();
@@ -243,14 +242,39 @@
 		}
 	};
 
-	const commands: Command[] = [
-		...toggles.map(({ part, label, keys }) => ({
-			category: 'View',
-			label: `Toggle ${label}`,
-			keys: [keys],
-			run: () => toggle(part)
-		})),
-		showAllCommands
+	function toggleCommand(part: Part): Command {
+		const { label, keys } = toggles[part];
+		return { category: 'View', label: `Toggle ${label}`, keys: [keys], run: () => toggle(part) };
+	}
+
+	const toggleCommands: Record<Part, Command> = {
+		primarySideBar: toggleCommand('primarySideBar'),
+		panel: toggleCommand('panel'),
+		secondarySideBar: toggleCommand('secondarySideBar')
+	};
+
+	const commands: Command[] = [...Object.values(toggleCommands), showAllCommands];
+
+	const menus: Menu[] = [
+		{
+			label: '&View',
+			groups: [
+				[{ label: '&Command Palette...', command: showAllCommands }],
+				[
+					{
+						label: '&Primary Side Bar',
+						command: toggleCommands.primarySideBar,
+						checked: () => shown.primarySideBar
+					},
+					{
+						label: '&Secondary Side Bar',
+						command: toggleCommands.secondarySideBar,
+						checked: () => shown.secondarySideBar
+					},
+					{ label: 'P&anel', command: toggleCommands.panel, checked: () => shown.panel }
+				]
+			]
+		}
 	];
 
 	const modes: Mode[] = [
@@ -260,8 +284,9 @@
 	function onkeydown(event: KeyboardEvent) {
 		// Autofill can send keydown events that aren't KeyboardEvents.
 		if (!(event instanceof KeyboardEvent)) return;
-		// Holding Enter on a button clicks it once, as holding a shortcut runs it once.
-		if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+		// Holding Enter or Space on a button clicks it once, as holding a shortcut runs it once.
+		const activates = event.key === 'Enter' || event.key === ' ';
+		if (event.repeat && activates && event.target instanceof HTMLButtonElement) {
 			event.preventDefault();
 		}
 		const command = commandFor(commands, event);
@@ -300,7 +325,7 @@
 	{/snippet}
 	<header class="top-bar">
 		<h1 class="visually-hidden">Config Generator</h1>
-		<span>Menus</span>
+		<MenuBar {menus} />
 		<button type="button" class="search" popovertarget="command-palette" bind:this={search}>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				<circle cx="7" cy="7" r="4.5" />
@@ -310,7 +335,8 @@
 		</button>
 		<CommandPalette bind:this={palette} {commands} {modes} />
 		<div class="layout-controls">
-			{#each toggles as { part, label, keys, icon, coverIcon } (part)}
+			{#each parts as part (part)}
+				{@const { label, keys, icon, coverIcon } = toggles[part]}
 				{@const { divider, pane } = covering === part ? coverIcon : icon}
 				<button
 					type="button"
