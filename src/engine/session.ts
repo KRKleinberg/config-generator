@@ -2,6 +2,7 @@ import { dialects, type DialectId } from './dialect.ts';
 import { isFieldTypeId, type Field, type Range } from './fields.ts';
 import type { SectionRecord } from './sections.ts';
 import type { Leader } from './syntax.ts';
+import { normalizeLineEndings } from './text.ts';
 
 export interface Session {
 	/** null when the session names no platform, so the current one stays. */
@@ -147,7 +148,8 @@ export function readSessionV1(text: string, newId: () => number): SessionRead {
 	const error = validateV1(parsed);
 	if (error !== null) return { session: null, error };
 	const file = parsed as FileV1;
-	const lf = (template: string | null): string | null => template?.replace(/\r\n?/g, '\n') ?? null;
+	const lf = (template: string | null): string | null =>
+		template === null ? null : normalizeLineEndings(template);
 	return {
 		error: null,
 		session: {
