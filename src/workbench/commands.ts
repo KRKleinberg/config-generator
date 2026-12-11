@@ -17,17 +17,20 @@ export interface Mode {
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
-const mac = navigator.userAgent.includes('Mac');
+/** Whether this browser runs on macOS. */
+export const mac = navigator.userAgent.includes('Mac');
 
 /** Keys written with Mod, which is Cmd on macOS and Ctrl elsewhere, for this platform. */
 export function platformKeys(keys: string, onMac = mac): string {
 	return keys.replace('Mod', onMac ? 'Meta' : 'Ctrl');
 }
 
-// The letter a key types, so shortcuts follow remapped keys. A key that types no Latin letter or
-// digit, as with Option on macOS or on a non-Latin layout, goes by its place on a US keyboard.
-// Named keys such as ArrowDown keep their name.
-function keyName({ key, code }: KeyPress): string {
+/**
+ * The letter a key types, so shortcuts follow remapped keys. A key that types no Latin letter or
+ * digit, as with Option on macOS or on a non-Latin layout, goes by its place on a US keyboard. Named
+ * keys such as ArrowDown keep their name.
+ */
+export function keyName({ key, code }: KeyPress): string {
 	if (/^[a-z0-9]$/i.test(key)) return key.toUpperCase();
 	const place = /^(?:Key|Digit)(.)$/.exec(code)?.[1];
 	const named = key !== 'Dead' && /^[A-Z][a-zA-Z0-9]+$/.test(key);
