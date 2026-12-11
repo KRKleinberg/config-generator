@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ariaKeys, commandFor, platformKeys, shortcut, type Command } from './commands.ts';
+import {
+	ariaKeys,
+	commandFor,
+	keyLabel,
+	platformKeys,
+	shortcut,
+	type Command
+} from './commands.ts';
 
 const press = (
 	key: string,
@@ -74,5 +81,14 @@ describe('ariaKeys', () => {
 	it('spells Ctrl out as Control', () => {
 		expect(ariaKeys('Ctrl+Alt+B')).toBe('Control+Alt+B');
 		expect(ariaKeys('Meta+Alt+B')).toBe('Meta+Alt+B');
+	});
+});
+
+describe('keyLabel', () => {
+	it('writes keys with plus signs, or as symbols on macOS', () => {
+		expect(keyLabel('Ctrl+Alt+B', false)).toBe('Ctrl+Alt+B');
+		expect(keyLabel('Meta+B', true)).toBe('⌘B');
+		expect(keyLabel('Meta+Alt+B', true)).toBe('⌥⌘B');
+		expect(keyLabel('Meta+Shift+P', true)).toBe('⇧⌘P');
 	});
 });
