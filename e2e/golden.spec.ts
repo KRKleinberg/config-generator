@@ -6,6 +6,7 @@ import { templateIssues } from '../src/engine/checks.ts';
 import { dialects, type DialectId } from '../src/engine/dialect.ts';
 import { renderConfig } from '../src/engine/render.ts';
 import { compileSyntax, defaultOutputSettings, markerLeader } from '../src/engine/syntax.ts';
+import { normalizeLineEndings } from '../src/engine/text.ts';
 import type { PasteWarning } from '../src/engine/warnings.ts';
 
 interface GoldenCase {
@@ -28,10 +29,18 @@ const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-genera
 
 for (const name of readdirSync(goldenDir)) {
 	const file = (base: string) => path.join(goldenDir, name, base);
-	const read = (base: string) => readFileSync(file(base), 'utf8');
+	const read = (base: string) => normalizeLineEndings(readFileSync(file(base), 'utf8'));
 	// An expected file records an intended difference from legacy.
 	const golden = (legacyFile: string, expectedFile: string) =>
 		read(existsSync(file(expectedFile)) ? expectedFile : legacyFile);
+	// Playwright records a legacy result when it's missing or asked to update; otherwise it's read
+	// like every golden file.
+	const recorded = (actual: string, legacyFile: string) => {
+		const { updateSnapshots } = test.info().config;
+		const update = updateSnapshots === 'all' || updateSnapshots === 'changed';
+		if (existsSync(file(legacyFile)) && !update) expect(actual).toBe(read(legacyFile));
+		else expect(actual).toMatchSnapshot([name, legacyFile]);
+	};
 	const template = read('template.j2');
 	const { dialect, values } = JSON.parse(read('case.json')) as GoldenCase;
 
@@ -51,9 +60,9 @@ for (const name of readdirSync(goldenDir)) {
 			{ template, dialect, values }
 		);
 
-		expect(raw).toMatchSnapshot([name, 'output.txt']);
-		expect(listing(warnings)).toMatchSnapshot([name, 'warnings.txt']);
-		expect(lines(issues)).toMatchSnapshot([name, 'issues.txt']);
+		recorded(raw, 'output.txt');
+		recorded(listing(warnings), 'warnings.txt');
+		recorded(lines(issues), 'issues.txt');
 	});
 
 	test(`engine matches golden/${name}`, () => {
