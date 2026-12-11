@@ -3,6 +3,7 @@ import {
 	ariaKeys,
 	commandFor,
 	keyLabel,
+	keyParts,
 	platformKeys,
 	shortcut,
 	type Command
@@ -59,8 +60,9 @@ describe('shortcut', () => {
 describe('commandFor', () => {
 	const run = () => undefined;
 	const commands: Command[] = [
-		{ label: 'Toggle Panel', keys: 'Ctrl+J', run },
-		{ label: 'Toggle Secondary Side Bar', keys: 'Ctrl+Alt+B', run }
+		{ category: 'View', label: 'Toggle Panel', keys: ['Ctrl+J'], run },
+		{ category: 'View', label: 'Toggle Secondary Side Bar', keys: ['Ctrl+Alt+B'], run },
+		{ category: 'View', label: 'Show All Commands', keys: ['Ctrl+Shift+P', 'F1'], run }
 	];
 
 	it('finds the command for the keys pressed', () => {
@@ -68,6 +70,13 @@ describe('commandFor', () => {
 		expect(commandFor(commands, press('b', 'KeyB', { ctrl: true, alt: true }))?.label).toBe(
 			'Toggle Secondary Side Bar'
 		);
+	});
+
+	it('finds a command by any of its keys', () => {
+		expect(commandFor(commands, press('P', 'KeyP', { ctrl: true, shift: true }))?.label).toBe(
+			'Show All Commands'
+		);
+		expect(commandFor(commands, press('F1', 'F1'))?.label).toBe('Show All Commands');
 	});
 
 	it('finds nothing for keys no command has', () => {
@@ -90,5 +99,14 @@ describe('keyLabel', () => {
 		expect(keyLabel('Meta+B', true)).toBe('⌘B');
 		expect(keyLabel('Meta+Alt+B', true)).toBe('⌥⌘B');
 		expect(keyLabel('Meta+Shift+P', true)).toBe('⇧⌘P');
+	});
+});
+
+describe('keyParts', () => {
+	it('splits keys into what each key cap shows', () => {
+		expect(keyParts('Ctrl+Shift+P', false)).toEqual(['Ctrl', 'Shift', 'P']);
+		expect(keyParts('F1', false)).toEqual(['F1']);
+		expect(keyParts('Meta+Shift+P', true)).toEqual(['⇧', '⌘', 'P']);
+		expect(keyParts('F1', true)).toEqual(['F1']);
 	});
 });

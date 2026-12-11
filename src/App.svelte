@@ -4,8 +4,10 @@
 		commandFor,
 		keyLabel,
 		platformKeys,
-		type Command
+		type Command,
+		type Mode
 	} from './workbench/commands.ts';
+	import CommandPalette from './workbench/CommandPalette.svelte';
 	import {
 		defaultSizes,
 		fitPanel,
@@ -97,6 +99,8 @@
 	}
 
 	function toggle(part: Part) {
+		// A drag puts back the layout it started from on every move.
+		if (drag) return;
 		if (shown[part]) {
 			if (covering === part) covering = null;
 			setOpen(part, false);
@@ -227,25 +231,47 @@
 		}
 	];
 
-	const commands: Command[] = toggles.map(({ part, label, keys }) => ({
-		label: `Toggle ${label}`,
-		keys,
-		run: () => toggle(part)
-	}));
+	let palette = $state<{ open: (source: HTMLElement, text: string) => void }>();
+	let search = $state<HTMLElement>();
 
-	function runShortcut(event: KeyboardEvent) {
+	const showAllCommands: Command = {
+		category: 'View',
+		label: 'Show All Commands',
+		keys: [platformKeys('Mod+Shift+P'), 'F1'],
+		run: () => {
+			if (search) palette?.open(search, '>');
+		}
+	};
+
+	const commands: Command[] = [
+		...toggles.map(({ part, label, keys }) => ({
+			category: 'View',
+			label: `Toggle ${label}`,
+			keys: [keys],
+			run: () => toggle(part)
+		})),
+		showAllCommands
+	];
+
+	const modes: Mode[] = [
+		{ prefix: '>', label: 'Show and Run Commands', keys: showAllCommands.keys }
+	];
+
+	function onkeydown(event: KeyboardEvent) {
 		// Autofill can send keydown events that aren't KeyboardEvents.
 		if (!(event instanceof KeyboardEvent)) return;
+		// Holding Enter on a button clicks it once, as holding a shortcut runs it once.
+		if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+			event.preventDefault();
+		}
 		const command = commandFor(commands, event);
 		if (!command) return;
 		event.preventDefault();
-		// A drag puts back the layout it started from on every move.
-		if (event.repeat || drag) return;
-		command.run();
+		if (!event.repeat) command.run();
 	}
 </script>
 
-<svelte:window onpointermove={showGrips} onkeydown={runShortcut} />
+<svelte:window onpointermove={showGrips} {onkeydown} />
 
 <div
 	class="workbench"
@@ -275,7 +301,14 @@
 	<header class="top-bar">
 		<h1 class="visually-hidden">Config Generator</h1>
 		<span>Menus</span>
-		<span class="search">Search</span>
+		<button type="button" class="search" popovertarget="command-palette" bind:this={search}>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<circle cx="7" cy="7" r="4.5" />
+				<path d="M10.5 10.5 14 14" />
+			</svg>
+			<span>Search</span>
+		</button>
+		<CommandPalette bind:this={palette} {commands} {modes} />
 		<div class="layout-controls">
 			{#each toggles as { part, label, keys, icon, coverIcon } (part)}
 				{@const { divider, pane } = covering === part ? coverIcon : icon}
@@ -377,13 +410,26 @@
 	}
 
 	.search {
-		display: grid;
-		place-items: center;
+		display: flex;
+		gap: 6px;
+		align-items: center;
 		width: min(600px, 40vw);
 		height: 24px;
+		padding: 0 8px;
+		font: inherit;
+		color: var(--color-text-muted);
+		cursor: pointer;
 		background: var(--color-raised);
 		border: 1px solid var(--color-raised-line);
 		border-radius: var(--radius-card);
+	}
+
+	.search:hover {
+		color: var(--color-text);
+	}
+
+	.search span {
+		text-box: trim-both cap alphabetic;
 	}
 
 	.layout-controls {
@@ -417,11 +463,15 @@
 
 	/* Under its button, and 4px inside the window. */
 	.tooltip {
+		box-sizing: border-box;
 		inset: auto;
 		position-area: bottom;
 		position-try-fallbacks: flip-block;
+		height: 22px;
 		margin: 4px;
-		padding: 2px 8px;
+		padding: 0 8px;
+		text-box: trim-both cap alphabetic;
+		align-content: center;
 		color: var(--color-text);
 		white-space: nowrap;
 		background: var(--color-raised);

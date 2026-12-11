@@ -11,12 +11,6 @@ const parts = [
 	{ name: 'Secondary Side Bar', role: 'complementary', shown: false, keys: 'Control+Alt+B' }
 ] as const;
 
-// Shortcuts differ on macOS, so tests run as a browser on Linux unless they say otherwise.
-const userAgent = (system: string) =>
-	`Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`;
-
-test.use({ userAgent: userAgent('X11; Linux x86_64') });
-
 test.beforeEach(async ({ page }) => {
 	await page.setViewportSize(size);
 	await page.goto(app);
@@ -71,7 +65,10 @@ test('a key that types no Latin letter runs the shortcut for its place', async (
 });
 
 test.describe('on macOS', () => {
-	test.use({ userAgent: userAgent('Macintosh; Intel Mac OS X 10_15_7') });
+	test.use({
+		userAgent:
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
+	});
 
 	test('shortcuts use Cmd in place of Ctrl', async ({ page }) => {
 		for (const { name, shown, keys } of parts) {
@@ -152,6 +149,7 @@ test.describe('tooltips', () => {
 
 	test('stay hidden after Enter until focus leaves the button', async ({ page }) => {
 		const [primary, panel] = parts;
+		await page.getByRole('button', { name: 'Search' }).focus();
 		await page.keyboard.press('Tab');
 		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
 		await page.keyboard.press('Enter');
@@ -167,6 +165,7 @@ test.describe('tooltips', () => {
 
 	test('show on keyboard focus, and Esc hides them', async ({ page }) => {
 		const [primary] = parts;
+		await page.getByRole('button', { name: 'Search' }).focus();
 		await page.keyboard.press('Tab');
 		await expect(page.getByRole('button', { name: primary.name })).toBeFocused();
 		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
@@ -447,6 +446,23 @@ test.describe('resizing', () => {
 		await page.mouse.down();
 		await page.mouse.move(from.x + 40, from.y);
 		await page.keyboard.press('Control+J');
+		await expect(panel).toHaveAttribute('aria-pressed', 'false');
+		await page.mouse.move(from.x + 50, from.y);
+		await page.mouse.up();
+		await expect(panel).toHaveAttribute('aria-pressed', 'false');
+		expect(await width(primary.part)).toBe(330);
+	});
+
+	test('commands from the Command Palette do nothing during a drag', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const panel = page.getByRole('button', { name: 'Panel' });
+		await page.keyboard.press('F1');
+		await page.keyboard.type('panel');
+		const from = await sash(primary.part.locator('..'), 'right');
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 40, from.y);
+		await page.keyboard.press('Enter');
 		await expect(panel).toHaveAttribute('aria-pressed', 'false');
 		await page.mouse.move(from.x + 50, from.y);
 		await page.mouse.up();
