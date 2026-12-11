@@ -85,6 +85,11 @@ test.describe('on macOS', () => {
 		}
 	});
 
+	test('tooltips write keys as macOS does', async ({ page }) => {
+		await page.getByRole('button', { name: 'Secondary Side Bar' }).hover();
+		await expect(page.getByText('Toggle Secondary Side Bar (⌥⌘B)')).toBeVisible();
+	});
+
 	test('Option keeps the shortcut a key runs', async ({ page }) => {
 		await page
 			.locator('body')
@@ -93,6 +98,80 @@ test.describe('on macOS', () => {
 			'aria-pressed',
 			'true'
 		);
+	});
+});
+
+test.describe('tooltips', () => {
+	const tooltip = (page: Page, name: string, keys: string) =>
+		page.getByText(`Toggle ${name} (${keys.replace('Control', 'Ctrl')})`);
+
+	test('show the name and keys of each layout button after a moment', async ({ page }) => {
+		for (const { name, keys } of parts) {
+			await page.getByRole('button', { name, exact: true }).hover();
+			await page.waitForTimeout(300);
+			await expect(tooltip(page, name, keys)).toBeHidden();
+			await expect(tooltip(page, name, keys)).toBeVisible();
+			await page.mouse.move(640, 400);
+			await expect(tooltip(page, name, keys)).toBeHidden();
+		}
+	});
+
+	test('show at once while moving from one button to the next', async ({ page }) => {
+		const [primary, panel] = parts;
+		await page.getByRole('button', { name: primary.name }).hover();
+		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
+		await page.getByRole('button', { name: panel.name }).hover();
+		await expect(tooltip(page, panel.name, panel.keys)).toBeVisible({ timeout: 250 });
+		await expect(tooltip(page, primary.name, primary.keys)).toBeHidden();
+	});
+
+	test('stay hidden after a click until the pointer leaves the button', async ({ page }) => {
+		const [, , secondary] = parts;
+		const button = page.getByRole('button', { name: secondary.name });
+		const tip = tooltip(page, secondary.name, secondary.keys);
+		await button.hover();
+		await expect(tip).toBeVisible();
+		await button.click();
+		await expect(tip).toBeHidden();
+		await button.hover({ position: { x: 1, y: 1 } });
+		await page.waitForTimeout(700);
+		await expect(tip).toBeHidden();
+
+		await page.mouse.move(640, 400);
+		await button.hover();
+		await expect(tip).toBeVisible();
+
+		await page.mouse.move(640, 400);
+		await expect(tip).toBeHidden();
+		await button.hover();
+		await page.waitForTimeout(150);
+		await button.click();
+		await page.waitForTimeout(700);
+		await expect(tip).toBeHidden();
+	});
+
+	test('stay hidden after Enter until focus leaves the button', async ({ page }) => {
+		const [primary, panel] = parts;
+		await page.keyboard.press('Tab');
+		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect(tooltip(page, primary.name, primary.keys)).toBeHidden();
+		await page.waitForTimeout(700);
+		await expect(tooltip(page, primary.name, primary.keys)).toBeHidden();
+
+		await page.keyboard.press('Tab');
+		await expect(tooltip(page, panel.name, panel.keys)).toBeVisible();
+		await page.keyboard.press('Shift+Tab');
+		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
+	});
+
+	test('show on keyboard focus, and Esc hides them', async ({ page }) => {
+		const [primary] = parts;
+		await page.keyboard.press('Tab');
+		await expect(page.getByRole('button', { name: primary.name })).toBeFocused();
+		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(tooltip(page, primary.name, primary.keys)).toBeHidden();
 	});
 });
 

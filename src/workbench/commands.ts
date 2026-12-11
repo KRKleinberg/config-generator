@@ -46,3 +46,19 @@ export function commandFor(commands: readonly Command[], press: KeyPress): Comma
 export function ariaKeys(keys: string): string {
 	return keys.replace('Ctrl', 'Control');
 }
+
+// macOS writes modifiers as symbols, in this order, right before the key.
+const macModifiers = [
+	['Ctrl', '⌃'],
+	['Alt', '⌥'],
+	['Shift', '⇧'],
+	['Meta', '⌘']
+] as const;
+
+/** Keys as people read them: `Ctrl+Alt+B`, or `⌥⌘B` on macOS. */
+export function keyLabel(keys: string, onMac = mac): string {
+	if (!onMac) return keys;
+	const names = keys.split('+');
+	const modifiers = macModifiers.filter(([name]) => names.includes(name));
+	return modifiers.map(([, symbol]) => symbol).join('') + (names.at(-1) ?? '');
+}

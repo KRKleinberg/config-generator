@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { ariaKeys, commandFor, platformKeys, type Command } from './workbench/commands.ts';
+	import {
+		ariaKeys,
+		commandFor,
+		keyLabel,
+		platformKeys,
+		type Command
+	} from './workbench/commands.ts';
 	import {
 		defaultSizes,
 		fitPanel,
@@ -25,6 +31,9 @@
 	let rowWidth = $state(0);
 	let rowHeight = $state(0);
 	const elements: Partial<Record<Part, HTMLElement>> = $state({});
+	const tooltips: Partial<Record<Part, HTMLElement>> = $state({});
+	// A clicked button's tooltip stays hidden until the pointer or focus leaves the button.
+	let clicked = $state<Part | null>(null);
 	const partSizes = $state({ ...defaultSizes });
 	// Sizes a double-click on a sash goes back to from the default size.
 	const savedSizes = { ...defaultSizes };
@@ -275,7 +284,14 @@
 					aria-label={label}
 					aria-pressed={shown[part]}
 					aria-keyshortcuts={ariaKeys(keys)}
-					onclick={() => toggle(part)}
+					interestfor={clicked === part ? null : `${part}-tooltip`}
+					onclick={() => {
+						toggle(part);
+						clicked = part;
+						tooltips[part]?.hidePopover();
+					}}
+					onpointerleave={() => (clicked = null)}
+					onblur={() => (clicked = null)}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 						<rect x="1.5" y="1.5" width="13" height="13" rx="2" />
@@ -283,6 +299,9 @@
 						<path class="pane" d={pane} />
 					</svg>
 				</button>
+				<div id="{part}-tooltip" class="tooltip" popover="hint" bind:this={tooltips[part]}>
+					Toggle {label} ({keyLabel(keys)})
+				</div>
 			{/each}
 		</div>
 	</header>
@@ -384,10 +403,31 @@
 		background: none;
 		border: 0;
 		border-radius: var(--radius-control);
+		interest-delay: 0.5s 0.1s;
 	}
 
 	.layout-controls button:hover {
 		background: var(--color-hover);
+	}
+
+	/* Once one tooltip shows, the next one shows at once. */
+	.layout-controls:has(:interest-source) button {
+		interest-delay-start: 0s;
+	}
+
+	/* Under its button, and 4px inside the window. */
+	.tooltip {
+		inset: auto;
+		position-area: bottom;
+		position-try-fallbacks: flip-block;
+		margin: 4px;
+		padding: 2px 8px;
+		color: var(--color-text);
+		white-space: nowrap;
+		background: var(--color-raised);
+		border: 1px solid var(--color-raised-line);
+		border-radius: var(--radius-control);
+		pointer-events: none;
 	}
 
 	svg {
