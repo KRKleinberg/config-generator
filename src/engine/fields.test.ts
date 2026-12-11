@@ -128,6 +128,13 @@ describe('buildFields', () => {
 		expect(fields.get('C')).toMatchObject({ secret: false, choices: ['x', 'y'], requires: ['D'] });
 	});
 
+	it('keeps a field secret when its choices cannot be read', () => {
+		const { fields, issues } = build('[A]\nchoices = x, y\nsecret = true\n');
+
+		expect(fields.get('A')).toMatchObject({ secret: true, choices: null });
+		expect(issues.map(({ line, severity }) => [line, severity])).toEqual([[2, 'error']]);
+	});
+
 	it('reports settings it cannot use', () => {
 		const { fields, issues } = build('[A]\ntype = ip\nrange = 10-2\nregex = [\nchoices = x, y\n');
 

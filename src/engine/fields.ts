@@ -215,7 +215,7 @@ function checkField(
 			report(key, 'warning', `\`${key}\` for '${name}' must be \`true\` or \`false\``);
 		}
 	}
-	if (get('secret').trim().toLowerCase() === 'true' && get('choices')) {
+	if (get('secret').trim().toLowerCase() === 'true' && choices) {
 		report('secret', 'warning', `\`secret\` is ignored for '${name}' because it has \`choices\``);
 	}
 	if (get('error') && !get('regex') && !type && !range) {
@@ -292,7 +292,7 @@ function buildField({ name, line, settings }: VarsEntry, issues: VarsIssue[]): F
 			: !get('group'),
 		group: get('group') || null,
 		requires: get('requires') ? (inlineList(get('requires')) ?? [get('requires').trim()]) : null,
-		secret: get('secret').trim().toLowerCase() === 'true' && !get('choices'),
+		secret: get('secret').trim().toLowerCase() === 'true' && !choices,
 		type,
 		range: get('range') ? readRange(name, get('range'), type, report) : null,
 		regex: get('regex') ? compileRegex(name, get('regex'), report) : null,
