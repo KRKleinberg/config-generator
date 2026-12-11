@@ -44,6 +44,37 @@ describe('renderConfig', () => {
 		expect(renderConfig('banner motd\n{{ END }}\nEOF', ending, eos).warnings).toEqual([
 			{ line: 1, message: message('EOF') }
 		]);
+		expect(renderConfig('banner motd 0\n{{ HOST }}\n0', values, ios).warnings).toEqual([
+			{ line: 1, message: message('0') }
+		]);
+	});
+
+	it('keeps a banner delimited by a digit open past its values', () => {
+		const site = new Map([['SITE', 'Lab']]);
+		const template = 'banner motd 0\nWelcome to {{ SITE }}\n  text ! kept\n0\nend ! cut';
+		expect(renderConfig(template, site, ios).config).toBe(
+			'banner motd 0\nWelcome to Lab\n  text ! kept\n0\nend'
+		);
+	});
+
+	it('reads a value where a command takes a number as that number', () => {
+		const numbers = new Map([['N', '10']]);
+		const template = [
+			'access-list {{ N }} remark Jump hosts ! kept',
+			' {{ N }} remark Jump hosts ! kept',
+			'standby {{ N }} authentication text a !b',
+			'vrrp {{ N }} authentication text a !b',
+			'{{ N }} permit any ! cut'
+		].join('\n');
+		expect(renderConfig(template, numbers, ios).config).toBe(
+			[
+				'access-list 10 remark Jump hosts ! kept',
+				'10 remark Jump hosts ! kept',
+				'standby 10 authentication text a !b',
+				'vrrp 10 authentication text a !b',
+				'10 permit any'
+			].join('\n')
+		);
 	});
 
 	it('leaves values, unfilled expressions and trimmed whitespace out of paste warnings', () => {
