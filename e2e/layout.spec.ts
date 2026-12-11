@@ -6,10 +6,16 @@ const app = pathToFileURL(path.resolve(import.meta.dirname, '../dist/config-gene
 const size = { width: 1280, height: 800 };
 
 const parts = [
-	{ name: 'Primary Side Bar', role: 'complementary', shown: true },
-	{ name: 'Panel', role: 'region', shown: false },
-	{ name: 'Secondary Side Bar', role: 'complementary', shown: false }
+	{ name: 'Primary Side Bar', role: 'complementary', shown: true, keys: 'Control+B' },
+	{ name: 'Panel', role: 'region', shown: false, keys: 'Control+J' },
+	{ name: 'Secondary Side Bar', role: 'complementary', shown: false, keys: 'Control+Alt+B' }
 ] as const;
+
+// Shortcuts differ on macOS, so tests run as a browser on Linux unless they say otherwise.
+const userAgent = (system: string) =>
+	`Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`;
+
+test.use({ userAgent: userAgent('X11; Linux x86_64') });
 
 test.beforeEach(async ({ page }) => {
 	await page.setViewportSize(size);
@@ -34,6 +40,83 @@ test('each layout button shows and hides its part', async ({ page }) => {
 			await expect(part).toBeVisible({ visible });
 		}
 	}
+});
+
+test('keyboard shortcuts show and hide each part', async ({ page }) => {
+	for (const { name, role, shown, keys } of parts) {
+		const button = page.getByRole('button', { name, exact: true });
+		await expect(button).toHaveAttribute('aria-keyshortcuts', keys);
+		for (const visible of [!shown, shown]) {
+			await page.keyboard.press(keys);
+			await expect(button).toHaveAttribute('aria-pressed', String(visible));
+			await expect(page.getByRole(role, { name, exact: true })).toBeVisible({ visible });
+		}
+	}
+});
+
+test('a shortcut follows the letter a key types, wherever the key sits', async ({ page }) => {
+	await page.locator('body').dispatchEvent('keydown', { key: 'b', code: 'KeyN', ctrlKey: true });
+	await expect(page.getByRole('button', { name: 'Primary Side Bar' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+});
+
+test('a key that types no Latin letter runs the shortcut for its place', async ({ page }) => {
+	await page.locator('body').dispatchEvent('keydown', { key: 'и', code: 'KeyB', ctrlKey: true });
+	await expect(page.getByRole('button', { name: 'Primary Side Bar' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+});
+
+test.describe('on macOS', () => {
+	test.use({ userAgent: userAgent('Macintosh; Intel Mac OS X 10_15_7') });
+
+	test('shortcuts use Cmd in place of Ctrl', async ({ page }) => {
+		for (const { name, shown, keys } of parts) {
+			const button = page.getByRole('button', { name, exact: true });
+			const macKeys = keys.replace('Control', 'Meta');
+			await expect(button).toHaveAttribute('aria-keyshortcuts', macKeys);
+			await page.keyboard.press(keys);
+			await expect(button).toHaveAttribute('aria-pressed', String(shown));
+			await page.keyboard.press(macKeys);
+			await expect(button).toHaveAttribute('aria-pressed', String(!shown));
+		}
+	});
+
+	test('Option keeps the shortcut a key runs', async ({ page }) => {
+		await page
+			.locator('body')
+			.dispatchEvent('keydown', { key: '∫', code: 'KeyB', metaKey: true, altKey: true });
+		await expect(page.getByRole('button', { name: 'Secondary Side Bar' })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+	});
+});
+
+test('holding a shortcut toggles its part once', async ({ page }) => {
+	await page.keyboard.down('Control');
+	await page.keyboard.down('b');
+	await page.keyboard.down('b');
+	await page.keyboard.up('b');
+	await page.keyboard.up('Control');
+	await expect(page.getByRole('button', { name: 'Primary Side Bar' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+});
+
+test('a keydown event that is not a key press is ignored', async ({ page }) => {
+	const errors: Error[] = [];
+	page.on('pageerror', (error) => errors.push(error));
+	await page.evaluate("document.body.dispatchEvent(new Event('keydown', { bubbles: true }))");
+	await expect(page.getByRole('button', { name: 'Primary Side Bar' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(errors).toEqual([]);
 });
 
 test('the workbench fills a wide window without scrolling', async ({ page }) => {
@@ -275,6 +358,21 @@ test.describe('resizing', () => {
 		expect(await width(primary.part)).toBe(280);
 		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: -190 }, { x: -60 }]);
 		expect(await width(primary.part)).toBe(220);
+	});
+
+	test('shortcuts do nothing during a drag', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const panel = page.getByRole('button', { name: 'Panel' });
+		const from = await sash(primary.part.locator('..'), 'right');
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 40, from.y);
+		await page.keyboard.press('Control+J');
+		await expect(panel).toHaveAttribute('aria-pressed', 'false');
+		await page.mouse.move(from.x + 50, from.y);
+		await page.mouse.up();
+		await expect(panel).toHaveAttribute('aria-pressed', 'false');
+		expect(await width(primary.part)).toBe(330);
 	});
 
 	test('double-clicking a sash switches between the default size and yours', async ({ page }) => {

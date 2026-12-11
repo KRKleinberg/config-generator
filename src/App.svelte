@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ariaKeys, commandFor, platformKeys, type Command } from './workbench/commands.ts';
 	import {
 		defaultSizes,
 		fitPanel,
@@ -193,29 +194,49 @@
 
 	// Icon paths on a 16 px grid: the divider, and the pane that fills while the part shows. A part
 	// covering the config fills most of the frame.
-	const toggles: { part: Part; label: string; icon: Icon; coverIcon: Icon }[] = [
+	const toggles: { part: Part; label: string; keys: string; icon: Icon; coverIcon: Icon }[] = [
 		{
 			part: 'primarySideBar',
 			label: 'Primary Side Bar',
+			keys: platformKeys('Mod+B'),
 			icon: { divider: 'M5.5 2v12', pane: 'M2 2h3v12H2z' },
 			coverIcon: { divider: 'M10.5 2v12', pane: 'M2 2h8v12H2z' }
 		},
 		{
 			part: 'panel',
 			label: 'Panel',
+			keys: platformKeys('Mod+J'),
 			icon: { divider: 'M2 10.5h12', pane: 'M2 11h12v3H2z' },
 			coverIcon: { divider: 'M2 5.5h12', pane: 'M2 6h12v8H2z' }
 		},
 		{
 			part: 'secondarySideBar',
 			label: 'Secondary Side Bar',
+			keys: platformKeys('Mod+Alt+B'),
 			icon: { divider: 'M10.5 2v12', pane: 'M11 2h3v12h-3z' },
 			coverIcon: { divider: 'M5.5 2v12', pane: 'M6 2h8v12H6z' }
 		}
 	];
+
+	const commands: Command[] = toggles.map(({ part, label, keys }) => ({
+		label: `Toggle ${label}`,
+		keys,
+		run: () => toggle(part)
+	}));
+
+	function runShortcut(event: KeyboardEvent) {
+		// Autofill can send keydown events that aren't KeyboardEvents.
+		if (!(event instanceof KeyboardEvent)) return;
+		const command = commandFor(commands, event);
+		if (!command) return;
+		event.preventDefault();
+		// A drag puts back the layout it started from on every move.
+		if (event.repeat || drag) return;
+		command.run();
+	}
 </script>
 
-<svelte:window onpointermove={showGrips} />
+<svelte:window onpointermove={showGrips} onkeydown={runShortcut} />
 
 <div
 	class="workbench"
@@ -247,12 +268,13 @@
 		<span>Menus</span>
 		<span class="search">Search</span>
 		<div class="layout-controls">
-			{#each toggles as { part, label, icon, coverIcon } (part)}
+			{#each toggles as { part, label, keys, icon, coverIcon } (part)}
 				{@const { divider, pane } = covering === part ? coverIcon : icon}
 				<button
 					type="button"
 					aria-label={label}
 					aria-pressed={shown[part]}
+					aria-keyshortcuts={ariaKeys(keys)}
 					onclick={() => toggle(part)}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
