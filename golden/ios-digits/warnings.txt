@@ -1,0 +1,1 @@
+3: Value contains the banner delimiter `0`; the device ends the banner there

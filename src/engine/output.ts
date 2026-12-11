@@ -1,4 +1,5 @@
 import type { Syntax } from './syntax.ts';
+import { TOKEN_RE } from './tokens.ts';
 
 export interface BannerStart {
 	readonly delimiter: string | null;
@@ -25,11 +26,14 @@ function dedent({ stripsIndent }: Syntax, line: string): string {
 	return stripsIndent ? line.trimStart() : line;
 }
 
+// A value that is a word of its own counts as a number, as in access-list {{ N }} remark.
+const WORD_VALUE_RE = new RegExp(`(?<!\\S)${TOKEN_RE.source}(?!\\S)`, 'gu');
+
 export function commandPart(syntax: Syntax, line: string): string {
 	if (syntax.section.test(line)) return '';
 	if (!syntax.stripsComments) return line;
 	if (syntax.commentLine.test(line)) return '';
-	if (syntax.freeform.test(line)) return line;
+	if (syntax.freeform.test(line.replace(WORD_VALUE_RE, '0'))) return line;
 	return line.replace(syntax.inlineComment, (match) => (match.startsWith('"') ? match : ''));
 }
 

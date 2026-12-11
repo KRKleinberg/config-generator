@@ -1,0 +1,9 @@
+banner motd 0
+sw-lab-07 is managed by the network team
+  Authorized use only ! no exceptions
+0
+access-list 10 remark Jump hosts ! see the change log
+access-list 10 permit 192.0.2.10
+ip access-list extended MGMT
+10 remark Jump hosts ! see the change log
+10 permit ip host 192.0.2.10 any

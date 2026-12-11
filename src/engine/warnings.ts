@@ -1,5 +1,6 @@
 import { bannerCloses, bannerStart, commandPart } from './output.ts';
 import type { Syntax } from './syntax.ts';
+import { TOKEN_RE } from './tokens.ts';
 
 export interface PasteWarning {
 	/** 0-based row in the rendered text before output cleaning, comments and section headers included. */
@@ -18,10 +19,6 @@ function riskCharName(char: string): string {
 	if (char === '?') return '`?` (CLI help character, unless escaped with Ctrl-V)';
 	if (char === '\u{A0}') return 'Non-breaking space';
 	return `Non-ASCII character \`${char}\``;
-}
-
-function occurrences(text: string, part: string): number {
-	return text.split(part).length - 1;
 }
 
 /** text still holds values as tokens; restore puts them back to check what is sent. */
@@ -77,7 +74,7 @@ export function pasteWarnings(
 			// A value holding the delimiter ends the banner early on the device.
 			const early =
 				fixedDelimiter === null
-					? occurrences(restore(rest), banner) > occurrences(rest, banner)
+					? (rest.match(TOKEN_RE) ?? []).some((token) => restore(token).includes(banner))
 					: sent.trim() === fixedDelimiter && command.trim() !== fixedDelimiter;
 			if (early) {
 				add(

@@ -1,0 +1,11 @@
+!!! Banner
+banner motd 0
+{{ HOSTNAME }} is managed by the network team
+  Authorized use only ! no exceptions
+0
+!!! Access lists
+access-list {{ ACL }} remark Jump hosts ! see the change log
+access-list {{ ACL }} permit 192.0.2.10 ! jump host 1
+ip access-list extended {{ ACL_NAME }}
+ {{ SEQ }} remark Jump hosts ! see the change log
+ {{ SEQ }} permit ip host 192.0.2.10 any ! jump host 1

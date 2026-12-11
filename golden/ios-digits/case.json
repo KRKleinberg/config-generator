@@ -1,0 +1,9 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-lab-07",
+		"ACL": "10",
+		"ACL_NAME": "MGMT",
+		"SEQ": "10"
+	}
+}
