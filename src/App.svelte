@@ -564,7 +564,8 @@
 		align-content: center;
 		color: var(--color-text);
 		white-space: nowrap;
-		background: var(--color-raised);
+		background: var(--color-raised-glass);
+		backdrop-filter: var(--glass-filter);
 		border: 1px solid var(--color-raised-line);
 		border-radius: var(--radius-control);
 		pointer-events: none;

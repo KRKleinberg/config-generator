@@ -24,4 +24,19 @@
 
 	--radius-card: 6px;
 	--radius-control: 4px;
+
+	/* Menus, the Command Palette and tooltips let what is under them show through, blurred. */
+	--glass-opacity: 40%;
+	--glass-filter: blur(8px) saturate(200%);
+	--color-surface-glass: color-mix(in srgb, var(--color-surface) var(--glass-opacity), transparent);
+	--color-raised-glass: color-mix(in srgb, var(--color-raised) var(--glass-opacity), transparent);
+}
+
+/* Solid overlays when less transparency is asked for, and in forced colors, which keep a
+   background's alpha. */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+	:root {
+		--glass-opacity: 100%;
+		--glass-filter: none;
+	}
 }

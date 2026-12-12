@@ -178,7 +178,8 @@
 		margin: 0;
 		padding: 4px;
 		color: var(--color-text);
-		background: var(--color-raised);
+		background: var(--color-raised-glass);
+		backdrop-filter: var(--glass-filter);
 		border: 1px solid var(--color-raised-line);
 		border-radius: var(--radius-card);
 	}
@@ -222,6 +223,11 @@
 
 	[aria-selected='true'] {
 		background: var(--color-hover);
+	}
+
+	/* Muted text could fade into the highlight over bright content under the glass. */
+	[aria-selected='true'] :is(.prefix, .keys, .group) {
+		color: var(--color-text);
 	}
 
 	.divided {
