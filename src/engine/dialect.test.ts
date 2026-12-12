@@ -42,6 +42,8 @@ describe('dialects', () => {
 
 	it('captures the IOS banner delimiter from the opening line', () => {
 		expect(dialects.ios.banner?.start.exec('banner motd ^')?.[1]).toBe('^');
+		expect(dialects.ios.banner?.start.exec(' BANNER MOTD ^C')?.[1]).toBe('^');
+		expect(dialects.nxos.banner?.start.exec('Vacant-Message #')?.[1]).toBe('#');
 	});
 
 	it('closes EOS banners on a fixed EOF line', () => {
