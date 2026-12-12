@@ -11,6 +11,8 @@ const IF_ELSE_RE =
 const IF_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
 const CONDITION_USE_RE = /\{%\s*if\s+(?:not\s+)?([\w.-]+)\s*%\}/g;
+// A tag the resolver reads; any other tag stays as text.
+const READ_TAG_RE = /\{%\s*(?:if\s+(?:not\s+)?[\w.-]+\s*|else\s*|endif\s*)%\}/g;
 
 export function stripComments(template: string): string {
 	return template.replace(COMMENT_RE, '');
@@ -50,10 +52,48 @@ export function resolveConditionals(template: string, values: Values): string {
 		const present = (values.get(name) ?? '').trim() !== '';
 		return negated === undefined ? present : !present;
 	};
+	// A character the template doesn't hold marks the lines of blocks that all come out blank.
+	let code = 0xe001;
+	while (template.includes(String.fromCodePoint(code))) code++;
+	const blank = String.fromCodePoint(code);
+	// A line whose one-line blocks all come out blank, leaving nothing but spaces, tabs and tags of
+	// longer blocks, keeps just those tags, between two marks. Until every block is resolved, the
+	// marks hold the line's place, so the tags around it never join the lines on either side.
+	const resolveLine = (line: string): string => {
+		if (!line.includes('{%')) return line;
+		let text = line;
+		let previous: string;
+		do {
+			previous = text;
+			text = text
+				.replace(
+					IF_ELSE_RE,
+					(
+						_block: string,
+						negated: string | undefined,
+						name: string,
+						yes: string,
+						_yesEnd: string,
+						no: string
+					) => (holds(negated, name) ? yes : no)
+				)
+				.replace(
+					IF_RE,
+					(_block: string, negated: string | undefined, name: string, content: string) =>
+						holds(negated, name) ? content : ''
+				);
+		} while (text !== previous);
+		if (text === line || !/^[ \t]*$/.test(text.replace(READ_TAG_RE, ''))) return line;
+		return blank + (text.match(READ_TAG_RE)?.join('') ?? '') + blank;
+	};
 	// A line of tags alone is layout, so its indentation goes with it.
-	let result = template.replace(TAG_LINE_RE, (_line: string, tags: string) =>
-		tags.trimEnd().replace(/%\}[ \t]+\{%/g, '%}{%')
-	);
+	let result = template
+		.split('\n')
+		.map(resolveLine)
+		.join('\n')
+		.replace(TAG_LINE_RE, (_line: string, tags: string) =>
+			tags.trimEnd().replace(/%\}[ \t]+\{%/g, '%}{%')
+		);
 	let previous: string;
 	do {
 		previous = result;
@@ -95,5 +135,15 @@ export function resolveConditionals(template: string, values: Values): string {
 			}
 		);
 	} while (result !== previous);
-	return result;
+	// A line left with nothing but marks, spaces and tabs goes with its newline; the last line has
+	// none, so the newline before it stays.
+	const rows = result.split('\n');
+	const marked = (row: string): boolean =>
+		row.includes(blank) && /^[ \t]*$/.test(row.replaceAll(blank, ''));
+	return rows
+		.flatMap((row, i) => {
+			if (!marked(row)) return [row.replaceAll(blank, '')];
+			return i === rows.length - 1 ? [''] : [];
+		})
+		.join('\n');
 }

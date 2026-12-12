@@ -1,0 +1,6 @@
+hostname {{ HOSTNAME }}
+interface GigabitEthernet1/0/1
+ {% if SHUTDOWN %}shutdown{% endif %}
+ {% if VOICE_VLAN %}switchport voice vlan {{ VOICE_VLAN }}{% endif %}{% if VOICE_NOTE %} ! {{ VOICE_NOTE }}{% endif %}
+ {% if DATA_VLAN %}switchport access vlan {{ DATA_VLAN }}{% endif %}{% if NO_CDP %} ! no cdp{% endif %}
+ spanning-tree portfast
