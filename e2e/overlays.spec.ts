@@ -68,15 +68,24 @@ test('an open menu joins its title as a tab', async ({ page }) => {
 test('an open menu joins its title only where it opens exactly under it', async ({ page }) => {
 	const title = page.getByRole('menuitem', { name: 'View' });
 	const menu = page.getByRole('menu', { name: 'View' });
+	await title.click();
+	const box = await menu.boundingBox();
+	if (!box) throw new Error('No menu');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 	// Narrow windows push the menu left until it opens from the title's right edge instead.
-	for (let width = 300; width <= 330; width++) {
+	const fits = Math.ceil(box.x + box.width);
+	const seen = new Set<boolean>();
+	for (let width = fits - 15; width <= fits + 15; width++) {
 		await page.setViewportSize({ width, height: 600 });
 		await title.click();
 		const under = (await menu.boundingBox())?.x === (await title.boundingBox())?.x;
+		seen.add(under);
 		await expect(menu).toHaveCSS('border-top-left-radius', under ? '0px' : /^[1-9]/);
 		await page.keyboard.press('Escape');
 		await page.keyboard.press('Escape');
 	}
+	expect(seen.size).toBe(2);
 });
 
 test('text on the highlighted row is full strength', async ({ page }) => {

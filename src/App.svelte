@@ -1,4 +1,10 @@
 <script lang="ts">
+	import icon16 from './assets/app-icon-16.png';
+	import icon20 from './assets/app-icon-20.png';
+	import icon24 from './assets/app-icon-24.png';
+	import icon32 from './assets/app-icon-32.png';
+	import iconVector from './assets/app-icon.svg';
+	import { devicePixelRatio } from 'svelte/reactivity/window';
 	import {
 		ariaKeys,
 		commandFor,
@@ -45,6 +51,16 @@
 	let quietFocus: Part | null = null;
 	// Whether Tab is down: the one key that moves focus to a layout button on purpose.
 	let tabbing = false;
+	// Up to 2x, the drawing made for the display scale keeps the icon's edges sharp; past that, the
+	// vector does. A srcset can't choose: Chromium takes the largest data URL there whatever the scale.
+	const appIcon = $derived.by(() => {
+		const scale = devicePixelRatio.current ?? 1;
+		if (scale > 2) return iconVector;
+		if (scale >= 1.75) return icon32;
+		if (scale >= 1.375) return icon24;
+		if (scale >= 1.125) return icon20;
+		return icon16;
+	});
 	const partSizes = $state({ ...defaultSizes });
 	// Sizes a double-click on a sash goes back to from the default size.
 	const savedSizes: Record<Part, SavedSize> = {
@@ -400,7 +416,17 @@
 	{/snippet}
 	<header class="top-bar">
 		<h1 class="visually-hidden">Config Generator</h1>
-		<MenuBar {menus} />
+		<div class="start">
+			<img
+				src={appIcon}
+				width="16"
+				height="16"
+				alt=""
+				draggable="false"
+				oncontextmenu={(event) => event.preventDefault()}
+			/>
+			<MenuBar {menus} />
+		</div>
 		<button type="button" class="search" popovertarget="command-palette" bind:this={search}>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				<circle cx="7" cy="7" r="4.5" />
@@ -523,6 +549,17 @@
 		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
 		padding-inline: 8px;
+	}
+
+	.start {
+		display: flex;
+		align-items: center;
+	}
+
+	/* Its left edge, 12px in, falls on a whole device pixel at 1.25x and 1.5x too. */
+	.start img {
+		display: block;
+		margin-inline: 4px 8px;
 	}
 
 	.search {

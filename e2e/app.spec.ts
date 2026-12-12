@@ -19,6 +19,11 @@ for (const file of ['config-generator.html', 'config-generator-readable.html']) 
 		await page.goto(app);
 
 		await expect(page.getByRole('heading', { name: 'Config Generator' })).toBeVisible();
+		await expect(page.locator('head > link[rel="icon"]')).toHaveAttribute(
+			'href',
+			/^data:image\/x-icon;base64,/
+		);
+		await expect(page.getByRole('banner').locator('img')).toHaveJSProperty('naturalWidth', 16);
 		await expect(page.locator('head > meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
 			'content',
 			/^default-src 'none';.*require-trusted-types-for 'script'/

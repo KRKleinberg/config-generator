@@ -301,6 +301,79 @@ test('the workbench fills a wide window without scrolling', async ({ page }) => 
 	await expect(page.locator('html')).toHaveJSProperty('scrollWidth', size.width);
 });
 
+// The drawing the title bar icon shows: its width in image pixels, or 'vector'.
+const drawnWidth =
+	"(async () => { const src = document.querySelector('header img').currentSrc; if (src.startsWith('data:image/svg+xml,')) return 'vector'; const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth; })()";
+
+test('the title bar shows the icon drawn for the display scale', async ({ browser }) => {
+	for (const { scale, drawn } of [
+		{ scale: 1, drawn: 16 },
+		{ scale: 1.25, drawn: 20 },
+		{ scale: 1.5, drawn: 24 },
+		{ scale: 1.75, drawn: 32 },
+		{ scale: 2, drawn: 32 },
+		{ scale: 2.25, drawn: 'vector' },
+		{ scale: 4, drawn: 'vector' }
+	]) {
+		const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale });
+		await page.goto(app);
+
+		const icon = page.getByRole('banner').locator('img');
+		await expect(icon).toHaveJSProperty('complete', true);
+		expect(await icon.boundingBox()).toEqual({ x: 12, y: 10, width: 16, height: 16 });
+		expect(await page.evaluate(drawnWidth), `at ${String(scale)}x`).toBe(drawn);
+		await page.close();
+	}
+});
+
+test('the title bar icon follows a change of display scale', async ({ browser }) => {
+	for (const { scale, drawn } of [
+		{ scale: 1.25, drawn: 20 },
+		{ scale: 1.5, drawn: 24 },
+		{ scale: 2, drawn: 32 },
+		{ scale: 3, drawn: 'vector' }
+	]) {
+		// Without Playwright's own emulation, the page sees the change as it would a move to another
+		// screen. Chromium reports only the first such change to a page, so each gets its own.
+		const context = await browser.newContext({ viewport: null });
+		const page = await context.newPage();
+		await page.goto(app);
+		await expect(page.locator('header img')).toHaveAttribute('src', /^data:/);
+
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setDeviceMetricsOverride', {
+			width: 0,
+			height: 0,
+			deviceScaleFactor: scale,
+			mobile: false
+		});
+		await expect
+			.poll(() => page.evaluate(drawnWidth), { message: `at ${String(scale)}x` })
+			.toBe(drawn);
+		await context.close();
+	}
+});
+
+test('the title bar icon cannot be dragged, and a right-click on it opens no menu', async ({
+	page
+}) => {
+	await page.evaluate("window.drags = 0; addEventListener('dragstart', () => window.drags++)");
+	const icon = await page.getByRole('banner').locator('img').boundingBox();
+	if (!icon) throw new Error('No icon');
+	await page.mouse.move(icon.x + 10, icon.y + 10);
+	await page.mouse.down();
+	await page.mouse.move(300, 300, { steps: 10 });
+	await page.mouse.up();
+	expect(await page.evaluate('window.drags')).toBe(0);
+
+	await page.evaluate(
+		"window.menus = 0; addEventListener('contextmenu', (event) => { if (!event.defaultPrevented) window.menus++; })"
+	);
+	await page.mouse.click(icon.x + 8, icon.y + 8, { button: 'right' });
+	await page.mouse.click(640, 400, { button: 'right' });
+	expect(await page.evaluate('window.menus')).toBe(1);
+});
+
 const width = async (locator: Locator) => (await locator.boundingBox())?.width;
 
 // The workbench has seen a new window size by the frame after next.
