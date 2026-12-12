@@ -88,6 +88,8 @@ export function contentSecurityPolicy(html: string): string {
 		"default-src 'none'",
 		`script-src ${hashes(elements, 'script')}`,
 		`style-src ${hashes(elements, 'style')}`,
+		// The icons are inlined; data: URLs can't run script or reach the network.
+		'img-src data:',
 		"base-uri 'none'",
 		"form-action 'none'",
 		"require-trusted-types-for 'script'",

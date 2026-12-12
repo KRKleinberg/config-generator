@@ -36,6 +36,10 @@ describe('contentSecurityPolicy', () => {
 		expect(policy).toContain(`script-src ${hash('a()')} ${hash('b()')};`);
 	});
 
+	it('allows images only from data: URLs', () => {
+		expect(contentSecurityPolicy('')).toContain('img-src data:;');
+	});
+
 	it('blocks everything else and enforces Trusted Types', () => {
 		const policy = contentSecurityPolicy('');
 

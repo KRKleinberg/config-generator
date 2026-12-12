@@ -401,7 +401,6 @@
 <style>
 	.menu-bar {
 		display: flex;
-		justify-self: start;
 	}
 
 	.title {
