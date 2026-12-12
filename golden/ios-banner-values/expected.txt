@@ -1,0 +1,6 @@
+hostname sw-01
+banner motd ^C
+  Authorized access only ! kept
+^C
+interface GigabitEthernet1/0/1
+shutdown
