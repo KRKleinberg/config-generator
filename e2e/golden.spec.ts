@@ -27,7 +27,12 @@ const listing = (warnings: readonly PasteWarning[]): string =>
 const goldenDir = path.resolve(import.meta.dirname, '../golden');
 const legacy = pathToFileURL(path.resolve(import.meta.dirname, '../config-generator.html')).href;
 
-for (const name of readdirSync(goldenDir)) {
+// Each folder in golden/ holds a case; other entries are ignored.
+const cases = readdirSync(goldenDir, { withFileTypes: true })
+	.filter((entry) => entry.isDirectory())
+	.map(({ name }) => name);
+
+for (const name of cases) {
 	const file = (base: string) => path.join(goldenDir, name, base);
 	const read = (base: string) => normalizeLineEndings(readFileSync(file(base), 'utf8'));
 	// An expected file records an intended difference from legacy.
@@ -41,10 +46,14 @@ for (const name of readdirSync(goldenDir)) {
 		if (existsSync(file(legacyFile)) && !update) expect(actual).toBe(read(legacyFile));
 		else expect(actual).toMatchSnapshot([name, legacyFile]);
 	};
-	const template = read('template.j2');
-	const { dialect, values } = JSON.parse(read('case.json')) as GoldenCase;
+	// Each test reads the case itself, so a broken case fails only its own tests.
+	const load = () => ({
+		template: read('template.j2'),
+		...(JSON.parse(read('case.json')) as GoldenCase)
+	});
 
 	test(`legacy matches golden/${name}`, async ({ page }) => {
+		const { template, dialect, values } = load();
 		await page.goto(legacy);
 		const { raw, warnings, issues } = await page.evaluate(
 			(input) => {
@@ -66,6 +75,7 @@ for (const name of readdirSync(goldenDir)) {
 	});
 
 	test(`engine matches golden/${name}`, () => {
+		const { template, dialect, values } = load();
 		const syntax = compileSyntax(dialects[dialect], defaultOutputSettings, markerLeader(template));
 		const { config, warnings } = renderConfig(template, new Map(Object.entries(values)), syntax);
 
