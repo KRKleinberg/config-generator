@@ -29,7 +29,6 @@ import { parseVarsFile } from '../src/engine/vars.ts';
 // Globals of the legacy config-generator.html, reachable in page.evaluate.
 declare function evaluateExpression(content: string): { text: string; filled: boolean };
 declare function exprReferencesVars(content: string): string[];
-declare function simplifyExpression(expr: string): string;
 declare function rawWithIssues(template: string): {
 	raw: string;
 	issues: { line: number; message: string }[];
@@ -203,8 +202,7 @@ test('expressions evaluate as in the legacy tool', async ({ page }) => {
 			Object.assign(formValues, input.values);
 			return input.expressions.map((content) => ({
 				...evaluateExpression(content),
-				vars: exprReferencesVars(content),
-				simplified: simplifyExpression(content.trim())
+				vars: exprReferencesVars(content)
 			}));
 		},
 		{ values, expressions }
@@ -213,8 +211,7 @@ test('expressions evaluate as in the legacy tool', async ({ page }) => {
 	const map = new Map(Object.entries(values));
 	const actual = expressions.map((content) => ({
 		...engine.evaluateExpression(content, map),
-		vars: engine.expressionVariables(content),
-		simplified: engine.simplifyExpression(content)
+		vars: engine.expressionVariables(content)
 	}));
 
 	expect(actual).toEqual(expected);

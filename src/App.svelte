@@ -743,7 +743,7 @@
 		cursor: inherit !important;
 	}
 
-	/* A folded part shown in the config's place takes the config's room. */
+	/* A part that covers the config takes the config's room. */
 	.cover,
 	.card:has(> .cover) {
 		flex: 1;

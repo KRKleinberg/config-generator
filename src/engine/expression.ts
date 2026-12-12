@@ -154,20 +154,3 @@ export function expressionVariables(content: string): string[] {
 	if (members) return members.filter((name) => VAR_NAME_RE.test(name));
 	return VAR_NAME_RE.test(base) ? [base] : [];
 }
-
-/** Stands in for an unfilled value: the variables it needs, without filters. */
-export function simplifyExpression(content: string): string {
-	const expr = content.trim();
-	const end = expr.indexOf(']');
-	if (expr.startsWith('[') && end !== -1) {
-		const names = expr
-			.slice(1, end)
-			.split(',')
-			.map((name) => name.trim());
-		return names.length > 2
-			? `{{${names.slice(0, 2).join(', ')}, ...}}`
-			: `{{${names.join(', ')}}}`;
-	}
-	const pipe = expr.indexOf('|');
-	return pipe === -1 ? `{{ ${expr} }}` : `{{ ${expr.slice(0, pipe).trim()} }}`;
-}

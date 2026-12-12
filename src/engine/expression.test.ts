@@ -3,8 +3,7 @@ import {
 	EXPRESSION_RE,
 	evaluateExpression,
 	expressionVariables,
-	parseExpression,
-	simplifyExpression
+	parseExpression
 } from './expression.ts';
 import { everyMatch } from './text.ts';
 
@@ -161,16 +160,5 @@ describe('expressionVariables', () => {
 		expect(expressionVariables('10')).toEqual([]);
 		expect(expressionVariables('10G_UPLINK | upper')).toEqual([]);
 		expect(expressionVariables('[_A, 1B, A1]')).toEqual(['_A', 'A1']);
-	});
-});
-
-describe('simplifyExpression', () => {
-	it('drops the filters', () => {
-		expect(simplifyExpression(" HOST | default('x') ")).toBe('{{ HOST }}');
-	});
-
-	it('shortens a list to its first two names', () => {
-		expect(simplifyExpression('[A, B] | join')).toBe('{{A, B}}');
-		expect(simplifyExpression('[A, B, C]')).toBe('{{A, B, ...}}');
 	});
 });

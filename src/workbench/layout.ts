@@ -2,7 +2,10 @@ export const parts = ['primarySideBar', 'panel', 'secondarySideBar'] as const;
 export type Part = (typeof parts)[number];
 export type SideBar = Exclude<Part, 'panel'>;
 
-/** Layout sizes in CSS pixels. The workbench passes them to CSS as variables. */
+/**
+ * Layout sizes in CSS pixels. The workbench passes the activity bar and gap to CSS as variables; the
+ * config's minimum sizes apply only to how parts fit.
+ */
 export const sizes = {
 	activityBar: 40,
 	gap: 4,
