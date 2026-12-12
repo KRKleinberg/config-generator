@@ -1,5 +1,5 @@
 import { dialects, type DialectId } from './dialect.ts';
-import { isFieldTypeId, type Field, type Range } from './fields.ts';
+import { allowedRange, isFieldTypeId, type Field } from './fields.ts';
 import type { SectionRecord } from './sections.ts';
 import type { Leader } from './syntax.ts';
 import { normalizeLineEndings } from './text.ts';
@@ -133,16 +133,19 @@ function fieldFromV1(name: string, def: Json): Field {
 		return typeof value === 'string' ? value : '';
 	};
 	const requires = def['requires'];
-	const choices = Array.isArray(def['choices']) ? def['choices'].map(String) : null;
+	// An empty list and a range past the type's bounds are read as in a vars file.
+	const choices =
+		Array.isArray(def['choices']) && def['choices'].length > 0 ? def['choices'].map(String) : null;
 	// A number or boolean counts by its truth, as in 1.x, unless it is the default of a dropdown.
 	const scalar = (key: string): string => {
 		const value = def[key];
 		if (typeof value !== 'number' && typeof value !== 'boolean') return text(key);
 		return value || (key === 'default' && choices?.includes(String(value))) ? String(value) : '';
 	};
-	const [low = null, high = null] = Array.isArray(def['range']) ? def['range'].map(readNumber) : [];
-	const range: Range | null = low !== null && high !== null ? [low, high] : null;
 	const typeName = text('type');
+	const type = isFieldTypeId(typeName) ? typeName : null;
+	const [low = null, high = null] = Array.isArray(def['range']) ? def['range'].map(readNumber) : [];
+	const range = low !== null && high !== null ? allowedRange(type, [low, high]) : null;
 	let regex: RegExp | null = null;
 	try {
 		if (text('regex')) regex = new RegExp(text('regex'));
@@ -162,7 +165,7 @@ function fieldFromV1(name: string, def: Json): Field {
 			? requires.filter((item): item is string => typeof item === 'string')
 			: null,
 		secret: readFlag(def['secret']) === true,
-		type: isFieldTypeId(typeName) ? typeName : null,
+		type,
 		range,
 		regex,
 		error: text('error') || null,
