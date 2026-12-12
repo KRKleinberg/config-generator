@@ -65,6 +65,8 @@ describe('detectDialect', () => {
 		expect(detectDialect('interface GigabitEthernet1/0/1\n')).toBe('ios');
 		expect(detectDialect('feature lacp\n')).toBe('nxos');
 		expect(detectDialect('banner motd\nHello\nEOF\n')).toBe('eos');
+		expect(detectDialect('BANNER MOTD\nHello\nEOF\n')).toBe('eos');
+		expect(detectDialect('banner motd ! note\nHello\nEOF ! end\n')).toBe('eos');
 		expect(detectDialect('set system host-name r1\n')).toBe('junos');
 	});
 

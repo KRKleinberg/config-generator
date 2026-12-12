@@ -1,0 +1,9 @@
+hostname sw-01
+banner login
+Authorized access only ! kept
+EOF
+banner motd
+  Maintenance window ! kept
+EOF
+interface Ethernet1
+shutdown

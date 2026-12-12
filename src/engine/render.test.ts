@@ -63,6 +63,22 @@ describe('renderConfig', () => {
 		]);
 	});
 
+	it('reads an EOS banner opener and closing line as they are sent', () => {
+		const eos = compileSyntax(dialects.eos, defaultOutputSettings);
+		const messages = (template: string) =>
+			renderConfig(template, new Map(), eos).warnings.map(({ message }) => message);
+		expect(messages('banner motd ! r\u{E9}sum\u{E9}\ntext\nEOF')).toEqual([]);
+		expect(messages('banner motd ! note\ntext')).toEqual([
+			'Banner delimiter `EOF` never closes; every line after it is banner text'
+		]);
+		expect(messages('banner motd\ntext\n\tEOF\nbanner login\ntext\n\u00a0EOF')).toEqual([]);
+		const commented = 'banner motd ! site banner\nWelcome\nEOF ! end of banner\nhostname x ! y';
+		expect(renderConfig(commented, new Map(), eos)).toEqual({
+			config: 'banner motd\nWelcome\nEOF\nhostname x',
+			warnings: []
+		});
+	});
+
 	it('keeps a banner delimited by a digit open past its values', () => {
 		const site = new Map([['SITE', 'Lab']]);
 		const template = 'banner motd 0\nWelcome to {{ SITE }}\n  text ! kept\n0\nend ! cut';

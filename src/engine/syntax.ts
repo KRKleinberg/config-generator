@@ -63,8 +63,9 @@ export function compileSyntax(
 		section: new RegExp(`^(${c}{3,})\\s*([^${c}\\s].*)$`),
 		commentLine: new RegExp(`^\\s*${c}`),
 		bareComment: new RegExp(`^\\s*${c}\\s*$`),
-		// A quoted string matches first, so a leader inside one is never a comment.
-		inlineComment: new RegExp(`${QUOTED_RE.source}|\\s+${c}.*$`, 'g'),
+		// A quoted string matches first, so a leader inside one is never a comment. A comment starts
+		// only at the first of its spaces, so a long run of spaces is read once.
+		inlineComment: new RegExp(`${QUOTED_RE.source}|(?<!\\s)\\s+${c}.*$`, 'g'),
 		// After whitespace or at line start, so P@ss!NOTE:1 is a value; ends at a leader after whitespace.
 		badge: new RegExp(
 			`(?<![^\\s])${c}[A-Z][A-Z0-9_-]*:[^\\S\\n]*(?!${c})(?:[^\\n${c}]|(?<!\\s)${c})+`,

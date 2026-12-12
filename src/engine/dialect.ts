@@ -102,7 +102,12 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		freeform: iosFreeform,
 		banner: { start: /^\s*banner\s+(?:motd|login)\s*$/i, delimiter: 'EOF' },
 		signs: [
-			{ pattern: /^\s*banner\s+\w+\s*\n[\s\S]*?^\s*EOF\s*$/m, weight: 4 },
+			// The opening and closing lines are read without their comments, as they are sent.
+			{
+				pattern:
+					/^\s*banner\s+\w+(?:[^\S\n]+![^\n]*|[^\S\n]*)\n[\s\S]*?^\s*EOF(?:[^\S\n]+![^\n]*|[^\S\n]*)$/im,
+				weight: 4
+			},
 			{
 				pattern: /^\s*(?:mlag\s+configuration|daemon\s+\w+|management\s+api|event-handler)\b/m,
 				weight: 3

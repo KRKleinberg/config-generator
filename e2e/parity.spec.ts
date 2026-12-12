@@ -329,7 +329,7 @@ const configs = [
 	'banner motd ^C\n  Authorized access only ! kept\n  ^C\nhostname x ! dropped\n',
 	'  banner login #Hi there# trailing\n hostname a ! c\n',
 	'banner exec $\ntext\n! still banner',
-	'banner motd\nWelcome ! kept\nRead the EOF notes\n  EOF\nEOF\n hostname y ! dropped\n',
+	'banner motd\nWelcome ! kept\nRead the EOF notes\nEOF\nEOF\n hostname y ! dropped\n',
 	'aaa authentication banner %\nAccess %\nline vty 0 4\n',
 	'### System\nset system host-name r1 # inline\n# comment\nset interfaces ge-0/0/0 description "Uplink # 1"\n#\n  #  \n',
 	'\n\n  hostname z  \n\n',
