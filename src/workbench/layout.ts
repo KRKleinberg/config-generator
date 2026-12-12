@@ -3,12 +3,14 @@ export type Part = (typeof parts)[number];
 export type SideBar = Exclude<Part, 'panel'>;
 
 /**
- * Layout sizes in CSS pixels. The workbench passes the activity bar and gap to CSS as variables; the
- * config's minimum sizes apply only to how parts fit.
+ * Layout sizes in CSS pixels. The workbench passes the activity bar, gap and line to CSS as
+ * variables; the config's minimum sizes apply only to how parts fit.
  */
 export const sizes = {
 	activityBar: 40,
 	gap: 4,
+	// Cards have an edge this wide, and parts that share a card are split by a line this wide.
+	line: 1,
 	configMinWidth: 480,
 	configMinHeight: 200
 };
@@ -26,8 +28,7 @@ export const minimumSizes: Record<Part, number> = {
 	secondarySideBar: 200
 };
 
-// Cards have a 1px edge, and parts that share a card are split by a 1px line.
-const line = 1;
+const { line } = sizes;
 
 // Window margins, the activity bar's card, and the gap before the config.
 const fixedWidth = 2 * sizes.gap + (sizes.activityBar + 2 * line) + sizes.gap;
