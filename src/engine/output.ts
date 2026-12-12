@@ -121,13 +121,21 @@ export function stripBadges(syntax: Syntax, text: string): string {
 		// The first badge outside a string starts the line's comment, which goes with it.
 		return comment !== -1 && dropsInlineComment(syntax, line, kept) ? kept.slice(0, comment) : kept;
 	};
-	// An opening line splits at its closing delimiter, so no badge swallows it.
+	// A badge that starts on a closing delimiter leaves it, so the banner still closes.
+	const delimited = (line: string, at: number): string => {
+		const rest = cut(line, at);
+		return rest.startsWith(line.charAt(at)) ? rest : line.charAt(at) + rest;
+	};
+	// An opening line splits at its closing delimiter, so no badge swallows it. The close keeps its
+	// delimiter only while the line still opens the banner, or it would open one over the next lines.
 	const command = (line: string): string => {
 		const banner = bannerStart(syntax, line);
 		const close =
 			banner && fixedDelimiter === null ? line.indexOf(line.charAt(banner.at), banner.at + 1) : -1;
-		if (close !== -1) return cut(line, 0, close) + cut(line, close);
-		return cut(line, 0, line.length, banner === null);
+		if (close === -1) return cut(line, 0, line.length, banner === null);
+		const head = cut(line, 0, close);
+		const opens = bannerStart(syntax, head + line.charAt(close))?.delimiter === null;
+		return head + (opens ? delimited(line, close) : cut(line, close));
 	};
 	let delimiter: string | null = null;
 	const lines = text.split('\n');
@@ -143,7 +151,9 @@ export function stripBadges(syntax: Syntax, text: string): string {
 								: -1;
 					if (at === -1) return line;
 					delimiter = null;
-					return line.slice(0, at) + cut(line, at);
+					return (
+						line.slice(0, at) + (fixedDelimiter === null ? delimited(line, at) : cut(line, at))
+					);
 				}
 				const stripped = command(line);
 				delimiter = bannerStart(syntax, stripped)?.delimiter ?? null;
