@@ -57,7 +57,13 @@
 		shown: Record<Part, boolean>;
 	}
 
-	let drag = $state.raw<{ part: Part; origin: number; from: Layout; moved: number } | null>(null);
+	let drag = $state.raw<{
+		part: Part;
+		pointer: number;
+		origin: number;
+		from: Layout;
+		moved: number;
+	} | null>(null);
 
 	const docked = $derived(new Set(sideBars.filter((sideBar) => sideBar !== covering)));
 	const shown = $derived<Record<Part, boolean>>({
@@ -176,13 +182,16 @@
 		if (result[part] !== null) setOpen(part, true);
 	}
 
+	// A drag follows the pointer that started it, and other pointers do nothing until it ends.
 	function startResize(event: PointerEvent & { currentTarget: HTMLElement }, part: Part) {
 		if (event.button !== 0) return;
-		// Keeps the drag from selecting text.
+		// Keeps the drag, and a press beside it, from selecting text.
 		event.preventDefault();
+		if (drag) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		drag = {
 			part,
+			pointer: event.pointerId,
 			origin: part === 'panel' ? event.clientY : event.clientX,
 			from: currentLayout(),
 			moved: 0
@@ -190,7 +199,7 @@
 	}
 
 	function moveResize(event: PointerEvent) {
-		if (!drag) return;
+		if (event.pointerId !== drag?.pointer) return;
 		const { part, origin, from } = drag;
 		// Each part grows away from the config.
 		const delta =
@@ -206,8 +215,8 @@
 		}
 	}
 
-	function endResize() {
-		if (!drag) return;
+	function endResize(event: PointerEvent) {
+		if (event.pointerId !== drag?.pointer) return;
 		const { part, moved } = drag;
 		if (shown[part]) {
 			savedSizes[part] = savedAfterDrag(
@@ -219,6 +228,8 @@
 			);
 		}
 		drag = null;
+		// Each move puts back the layout the drag started from, which may no longer fit the window.
+		fit();
 	}
 
 	// Grips on the sashes show while the pointer moves, and fade once it rests.
@@ -369,6 +380,8 @@
 			hidden={!resizable(part)}
 			onpointerdown={(event) => startResize(event, part)}
 			onpointermove={moveResize}
+			onpointerup={endResize}
+			onpointercancel={endResize}
 			onlostpointercapture={endResize}
 			ondblclick={() => toggleSize(part)}
 		></div>

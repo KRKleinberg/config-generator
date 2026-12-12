@@ -512,6 +512,71 @@ test.describe('resizing', () => {
 		expect(await width(primary.part)).toBe(220);
 	});
 
+	test.describe('with touch', () => {
+		test.use({ hasTouch: true });
+
+		test('a drag follows the pointer that started it', async ({ page }) => {
+			const primary = sideBar(page, 'Primary Side Bar');
+			const panel = page.getByRole('region', { name: 'Panel', exact: true });
+			await page.getByRole('button', { name: 'Panel', exact: true }).click();
+			const cdp = await page.context().newCDPSession(page);
+			const touch = (type: 'touchStart' | 'touchMove', x: number, y: number) =>
+				cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
+
+			const from = await sash(primary.part.locator('..'), 'right');
+			const other = await sash(panel, 'top');
+			await page.mouse.move(from.x, from.y);
+			await page.mouse.down();
+			await page.mouse.move(from.x + 40, from.y);
+			await touch('touchStart', other.x, other.y);
+			await touch('touchMove', other.x, other.y - 60);
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await page.mouse.move(from.x + 60, from.y);
+			await page.mouse.up();
+			expect(await width(primary.part)).toBe(340);
+			expect((await panel.boundingBox())?.height).toBe(200);
+		});
+
+		test('a press on another sash during a drag selects no text', async ({ page }) => {
+			const primary = sideBar(page, 'Primary Side Bar');
+			const panel = page.getByRole('region', { name: 'Panel', exact: true });
+			await page.getByRole('button', { name: 'Panel', exact: true }).click();
+			const cdp = await page.context().newCDPSession(page);
+			const from = await sash(primary.part.locator('..'), 'right');
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x: from.x + 20, y: from.y }]
+			});
+
+			const other = await sash(panel, 'top');
+			await page.mouse.move(other.x, other.y);
+			await page.mouse.down();
+			await page.mouse.move(other.x - 600, other.y - 300);
+			await page.mouse.move(other.x + 200, other.y + 300);
+			await page.mouse.up();
+			expect(await page.evaluate('getSelection().toString()')).toBe('');
+		});
+	});
+
+	test('a part that no longer fits after a drag shrinks when the drag ends', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const height = async () => (await panel.boundingBox())?.height;
+		await page.getByRole('button', { name: 'Panel', exact: true }).click();
+		const from = await sash(primary.part.locator('..'), 'right');
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 20, from.y);
+		await page.setViewportSize({ width: size.width, height: 420 });
+		await expect.poll(height).toBe(148);
+
+		await page.mouse.move(from.x + 40, from.y);
+		await page.mouse.up();
+		await expect.poll(height).toBe(148);
+		expect(await width(primary.part)).toBe(320);
+	});
+
 	test('shortcuts do nothing during a drag', async ({ page }) => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		const panel = page.getByRole('button', { name: 'Panel' });
