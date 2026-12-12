@@ -23,6 +23,20 @@ describe('renderConfig', () => {
 		);
 	});
 
+	it('sends the first line indented as written when indentation is kept', () => {
+		const indented = compileSyntax(dialects.ios, { ...defaultOutputSettings, stripIndent: false });
+		const { config, warnings } = renderConfig(
+			'\t interface Gi1\n  description x\n',
+			values,
+			indented
+		);
+
+		expect(config).toBe('\t interface Gi1\n  description x');
+		expect(warnings).toEqual([
+			{ line: 0, message: 'Contains Tab (terminal completion, unless escaped with Ctrl-V)' }
+		]);
+	});
+
 	it('copies an unfilled expression unchanged', () => {
 		expect(renderConfig('ntp server {{ NTP | trim }}\nx {{ HOST ! }}', values, ios).config).toBe(
 			'ntp server {{ NTP | trim }}\nx {{ HOST ! }}'

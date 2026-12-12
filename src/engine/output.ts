@@ -73,13 +73,13 @@ export function cleanOutputLines(syntax: Syntax, text: string): string {
 	return out.join('\n');
 }
 
-export function cleanFormatting({ dialect }: Syntax, text: string): string {
+export function cleanFormatting({ stripsIndent }: Syntax, text: string): string {
 	const lines = text
 		.split('\n')
 		.map((line) => line.trimEnd())
 		.join('\n');
-	// Generic keeps the first line's indentation; only blank edges go.
-	return dialect.generic ? lines.replace(/^\n+/, '').replace(/\n+$/, '') : lines.trim();
+	// Sent with its indentation, the first line keeps it too; only blank edges go.
+	return stripsIndent ? lines.trim() : lines.replace(/^\n+/, '').replace(/\n+$/, '');
 }
 
 /** Banner text keeps its badges; a banner's opening and closing lines lose theirs. */
