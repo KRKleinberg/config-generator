@@ -395,6 +395,47 @@ test.describe('parts that do not fit even alone', () => {
 		await expect(secondary.button).toHaveAttribute('aria-pressed', 'true');
 	});
 
+	test('keep covering until the docked side bar fits beside them', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const main = page.getByRole('main');
+		await page.setViewportSize({ width: 737, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(202);
+		await secondary.button.click();
+		await expect(main).toHaveAccessibleName('Secondary Side Bar');
+		const covered = (await width(main)) ?? 0;
+
+		// The secondary side bar now has room alone, but not beside the primary.
+		await page.setViewportSize({ width: 740, height: size.height });
+		await afterResize(page);
+		await expect.poll(() => width(main)).toBe(covered + 3);
+		await expect(main).toHaveAccessibleName('Secondary Side Bar');
+		await expect(primary.part).toBeVisible();
+		await expect(primary.button).toHaveAttribute('aria-pressed', 'true');
+
+		await page.setViewportSize({ width: 941, height: size.height });
+		await expect(main).toHaveAccessibleName('Config');
+		await expect.poll(() => width(primary.part)).toBe(200);
+		await expect.poll(() => width(secondary.part)).toBe(200);
+	});
+
+	test('move beside the config once the docked side bar closes', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const main = page.getByRole('main');
+		await page.setViewportSize({ width: 737, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(202);
+		await secondary.button.click();
+		await page.setViewportSize({ width: 740, height: size.height });
+		await afterResize(page);
+		await expect(main).toHaveAccessibleName('Secondary Side Bar');
+
+		await primary.button.click();
+		await expect(main).toHaveAccessibleName('Config');
+		await expect.poll(() => width(secondary.part)).toBe(200);
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	test('cover with the panel in a short window', async ({ page }) => {
 		const button = page.getByRole('button', { name: 'Panel', exact: true });
 		const main = page.getByRole('main');
