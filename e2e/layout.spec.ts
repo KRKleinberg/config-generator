@@ -20,18 +20,18 @@ test('opens with only the primary side bar shown', async ({ page }) => {
 	for (const { name, role, shown } of parts) {
 		const button = page.getByRole('button', { name, exact: true });
 		await expect(button).toHaveAttribute('aria-pressed', String(shown));
-		await expect(page.getByRole(role, { name, exact: true })).toBeVisible({ visible: shown });
+		await expectShown(page.getByRole(role, { name, exact: true, includeHidden: true }), shown);
 	}
 });
 
 test('each layout button shows and hides its part', async ({ page }) => {
 	for (const { name, role, shown } of parts) {
 		const button = page.getByRole('button', { name, exact: true });
-		const part = page.getByRole(role, { name, exact: true });
+		const part = page.getByRole(role, { name, exact: true, includeHidden: true });
 		for (const visible of [!shown, shown]) {
 			await button.click();
 			await expect(button).toHaveAttribute('aria-pressed', String(visible));
-			await expect(part).toBeVisible({ visible });
+			await expectShown(part, visible);
 		}
 	}
 });
@@ -43,7 +43,7 @@ test('keyboard shortcuts show and hide each part', async ({ page }) => {
 		for (const visible of [!shown, shown]) {
 			await page.keyboard.press(keys);
 			await expect(button).toHaveAttribute('aria-pressed', String(visible));
-			await expect(page.getByRole(role, { name, exact: true })).toBeVisible({ visible });
+			await expectShown(page.getByRole(role, { name, exact: true, includeHidden: true }), visible);
 		}
 	}
 });
@@ -228,9 +228,15 @@ const afterResize = (page: Page) =>
 		'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
 	);
 
+// Hidden parts stay in the page, so checking that one is hidden also checks that it is there.
+async function expectShown(part: Locator, shown: boolean) {
+	await expect(part).toBeAttached();
+	await expect(part).toBeVisible({ visible: shown });
+}
+
 function sideBar(page: Page, name: 'Primary Side Bar' | 'Secondary Side Bar') {
 	return {
-		part: page.getByRole('complementary', { name, exact: true }),
+		part: page.getByRole('complementary', { name, exact: true, includeHidden: true }),
 		button: page.getByRole('button', { name, exact: true })
 	};
 }
@@ -245,6 +251,7 @@ test.describe('parts that run out of room', () => {
 		await expect.poll(() => width(secondary.part)).toBe(259);
 
 		await page.setViewportSize(size);
+		await afterResize(page);
 		await expect.poll(() => width(primary.part)).toBe(200);
 		await expect.poll(() => width(secondary.part)).toBe(259);
 	});
@@ -258,12 +265,13 @@ test.describe('parts that run out of room', () => {
 		await page.setViewportSize({ width: 1000, height: size.height });
 		await expect.poll(() => width(primary.part)).toBe(200);
 		await page.setViewportSize({ width: 900, height: size.height });
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
 		await expect.poll(() => width(secondary.part)).toBe(259);
 
 		await page.setViewportSize(size);
-		await expect(primary.part).toBeHidden();
+		await afterResize(page);
+		await expectShown(primary.part, false);
 	});
 
 	test('keep the side bar used last', async ({ page }) => {
@@ -272,8 +280,8 @@ test.describe('parts that run out of room', () => {
 		await secondary.button.click();
 		await primary.part.click();
 		await page.setViewportSize({ width: 900, height: size.height });
+		await expectShown(secondary.part, false);
 		await expect(primary.part).toBeVisible();
-		await expect(secondary.part).toBeHidden();
 	});
 
 	test('make room for a side bar when it opens', async ({ page }) => {
@@ -285,10 +293,10 @@ test.describe('parts that run out of room', () => {
 		await expect.poll(() => width(secondary.part)).toBe(259);
 
 		await page.setViewportSize({ width: 900, height: size.height });
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		await primary.button.click();
 		await expect(primary.part).toBeVisible();
-		await expect(secondary.part).toBeHidden();
+		await expectShown(secondary.part, false);
 		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
 	});
 
@@ -297,21 +305,23 @@ test.describe('parts that run out of room', () => {
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();
 		await page.setViewportSize({ width: 400, height: 300 });
 		await expect(page.getByRole('main')).toHaveAccessibleName('Config');
-		await expect(page.getByRole('complementary')).toHaveCount(0);
+		await expectShown(sideBar(page, 'Primary Side Bar').part, false);
+		await expectShown(sideBar(page, 'Secondary Side Bar').part, false);
 
 		await page.setViewportSize(size);
+		await afterResize(page);
 		await expect.poll(() => width(page.getByRole('main'))).toBe(1226);
 	});
 
 	test('shrink the panel, and close it when even its minimum does not fit', async ({ page }) => {
 		const button = page.getByRole('button', { name: 'Panel', exact: true });
-		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 		await button.click();
 		await page.setViewportSize({ width: size.width, height: 400 });
 		await expect.poll(async () => (await panel.boundingBox())?.height).toBe(128);
 
 		await page.setViewportSize({ width: size.width, height: 360 });
-		await expect(panel).toBeHidden();
+		await expectShown(panel, false);
 		await expect(button).toHaveAttribute('aria-pressed', 'false');
 	});
 });
@@ -323,7 +333,7 @@ test.describe('parts that do not fit even alone', () => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		const main = page.getByRole('main');
 		await page.setViewportSize(tiny);
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
 		await expect(main).toHaveAccessibleName('Config');
 
@@ -333,34 +343,39 @@ test.describe('parts that do not fit even alone', () => {
 
 		await primary.button.click();
 		await expect(main).toHaveAccessibleName('Config');
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
 	});
 
 	test('switch when the other side bar is opened', async ({ page }) => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		await page.setViewportSize(tiny);
+		await expectShown(primary.part, false);
 		await primary.button.click();
 		await sideBar(page, 'Secondary Side Bar').button.click();
 
 		await expect(page.getByRole('main')).toHaveAccessibleName('Secondary Side Bar');
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 	});
 
 	test('give way to the config when the panel is opened', async ({ page }) => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		await page.setViewportSize(tiny);
+		await expectShown(primary.part, false);
 		await primary.button.click();
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();
 
 		await expect(page.getByRole('main')).toHaveAccessibleName('Config');
-		await expect(page.getByRole('region', { name: 'Panel', exact: true })).toBeVisible();
-		await expect(primary.part).toBeHidden();
+		await expect(
+			page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true })
+		).toBeVisible();
+		await expectShown(primary.part, false);
 	});
 
 	test('move beside the config when there is room', async ({ page }) => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		await page.setViewportSize(tiny);
+		await expectShown(primary.part, false);
 		await primary.button.click();
 
 		await page.setViewportSize(size);
@@ -440,12 +455,16 @@ test.describe('parts that do not fit even alone', () => {
 		const button = page.getByRole('button', { name: 'Panel', exact: true });
 		const main = page.getByRole('main');
 		await page.setViewportSize({ width: 1280, height: 360 });
+		await afterResize(page);
 		await button.click();
 		await expect(main).toHaveAccessibleName('Panel');
 
 		await button.click();
 		await expect(main).toHaveAccessibleName('Config');
-		await expect(page.getByRole('region', { name: 'Panel', exact: true })).toBeHidden();
+		await expectShown(
+			page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true }),
+			false
+		);
 	});
 });
 
@@ -494,7 +513,7 @@ test.describe('resizing', () => {
 		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 300 }, { x: 0 }]);
 		expect(await width(secondary.part)).toBe(209);
 		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: 300 }]);
-		await expect(secondary.part).toBeHidden();
+		await expectShown(secondary.part, false);
 		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
 	});
 
@@ -503,7 +522,7 @@ test.describe('resizing', () => {
 	}) => {
 		const primary = sideBar(page, 'Primary Side Bar');
 		await drag(page, await sash(primary.part.locator('..'), 'right'), [{ x: -60 }, { x: -190 }]);
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		await expect(primary.button).toHaveAttribute('aria-pressed', 'false');
 
 		await primary.button.click();
@@ -517,7 +536,7 @@ test.describe('resizing', () => {
 
 		test('a drag follows the pointer that started it', async ({ page }) => {
 			const primary = sideBar(page, 'Primary Side Bar');
-			const panel = page.getByRole('region', { name: 'Panel', exact: true });
+			const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 			await page.getByRole('button', { name: 'Panel', exact: true }).click();
 			const cdp = await page.context().newCDPSession(page);
 			const touch = (type: 'touchStart' | 'touchMove', x: number, y: number) =>
@@ -539,7 +558,7 @@ test.describe('resizing', () => {
 
 		test('a press on another sash during a drag selects no text', async ({ page }) => {
 			const primary = sideBar(page, 'Primary Side Bar');
-			const panel = page.getByRole('region', { name: 'Panel', exact: true });
+			const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 			await page.getByRole('button', { name: 'Panel', exact: true }).click();
 			const cdp = await page.context().newCDPSession(page);
 			const from = await sash(primary.part.locator('..'), 'right');
@@ -561,7 +580,7 @@ test.describe('resizing', () => {
 
 	test('a part that no longer fits after a drag shrinks when the drag ends', async ({ page }) => {
 		const primary = sideBar(page, 'Primary Side Bar');
-		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 		const height = async () => (await panel.boundingBox())?.height;
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();
 		const from = await sash(primary.part.locator('..'), 'right');
@@ -645,7 +664,7 @@ test.describe('resizing', () => {
 	test('double-clicking the panel sash keeps your height when the default does not fit', async ({
 		page
 	}) => {
-		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 		const height = async () => (await panel.boundingBox())?.height;
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();
 		await page.setViewportSize({ width: size.width, height: 422 });
@@ -798,7 +817,7 @@ test.describe('resizing', () => {
 	});
 
 	test('the panel grows upward', async ({ page }) => {
-		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();
 		await drag(page, await sash(panel, 'top'), [{ y: -100 }]);
 		expect((await panel.boundingBox())?.height).toBe(300);
@@ -811,7 +830,7 @@ test.describe('resizing', () => {
 		const config = page.getByRole('main');
 		await primary.button.click();
 		await drag(page, await sash(config, 'left'), [{ x: 40 }]);
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 
 		await drag(page, await sash(config, 'left'), [{ x: 120 }, { x: 301 }]);
 		expect(await width(primary.part)).toBe(300);
@@ -825,19 +844,19 @@ test.describe('resizing', () => {
 		const secondary = sideBar(page, 'Secondary Side Bar');
 		await secondary.button.click();
 		await page.setViewportSize({ width: 900, height: size.height });
-		await expect(primary.part).toBeHidden();
+		await expectShown(primary.part, false);
 		expect(await width(secondary.part)).toBe(280);
 
 		await drag(page, await sash(page.getByRole('main'), 'left'), [{ x: 120 }, { x: 101 }]);
 		expect(await width(primary.part)).toBe(200);
-		await expect(secondary.part).toBeHidden();
+		await expectShown(secondary.part, false);
 		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
 	});
 
 	test('dragging the bottom edge of the config opens the hidden panel', async ({ page }) => {
-		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 		await drag(page, await sash(page.getByRole('main'), 'bottom'), [{ y: -40 }]);
-		await expect(panel).toBeHidden();
+		await expectShown(panel, false);
 
 		await drag(page, await sash(page.getByRole('main'), 'bottom'), [{ y: -80 }, { y: -204 }]);
 		expect((await panel.boundingBox())?.height).toBe(200);
@@ -848,6 +867,6 @@ test.describe('resizing', () => {
 	}) => {
 		const secondary = sideBar(page, 'Secondary Side Bar');
 		await drag(page, await sash(page.getByRole('main'), 'right'), [{ x: -300 }]);
-		await expect(secondary.part).toBeHidden();
+		await expectShown(secondary.part, false);
 	});
 });

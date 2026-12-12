@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dialects } from './dialect.ts';
 import { renderConfig } from './render.ts';
-import { compileSyntax, defaultOutputSettings } from './syntax.ts';
+import { compileSyntax, defaultOutputSettings, type OutputSettings } from './syntax.ts';
 
 const ios = compileSyntax(dialects.ios, defaultOutputSettings);
 const values = new Map([
@@ -35,6 +35,31 @@ describe('renderConfig', () => {
 		expect(warnings).toEqual([
 			{ line: 0, message: 'Contains Tab (terminal completion, unless escaped with Ctrl-V)' }
 		]);
+	});
+
+	it('keeps comments, indentation or badges when their setting is off', () => {
+		const template =
+			'  hostname {{ HOST }} ! name\n! note\n!TODO: check\n interface Gi1 !TODO: check\n';
+		const render = (settings: Partial<OutputSettings>, dialect = dialects.ios) =>
+			renderConfig(
+				template,
+				values,
+				compileSyntax(dialect, { ...defaultOutputSettings, ...settings })
+			).config;
+
+		expect(render({})).toBe('hostname sw-01\ninterface Gi1');
+		expect(render({ stripComments: false })).toBe('hostname sw-01 ! name\n! note\ninterface Gi1');
+		expect(render({ stripIndent: false })).toBe('  hostname sw-01\n interface Gi1');
+		// A kept badge is still a comment.
+		expect(render({ stripBadges: false })).toBe('hostname sw-01\ninterface Gi1');
+		expect(render({ stripComments: false, stripBadges: false })).toBe(
+			'hostname sw-01 ! name\n! note\n!TODO: check\ninterface Gi1 !TODO: check'
+		);
+		// Generic always keeps comments and indentation.
+		expect(render({}, dialects.generic)).toBe('  hostname sw-01 ! name\n! note\n interface Gi1');
+		expect(render({ stripBadges: false }, dialects.generic)).toBe(
+			'  hostname sw-01 ! name\n! note\n!TODO: check\n interface Gi1 !TODO: check'
+		);
 	});
 
 	it('copies an unfilled expression unchanged', () => {
