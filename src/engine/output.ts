@@ -34,14 +34,15 @@ function dedent({ stripsIndent }: Syntax, line: string): string {
 // A value that is a word of its own counts as a number, as in access-list {{ N }} remark.
 const WORD_VALUE_RE = new RegExp(`(?<!\\S)${TOKEN_RE.source}(?!\\S)`, 'gu');
 
-// A word inside a badge never makes a line sent as written.
+// A word inside a badge, a quoted string or a comment never makes a line sent as written.
 function dropsInlineComment(syntax: Syntax, line: string, withoutBadges = line): boolean {
-	return (
-		syntax.stripsComments &&
-		!syntax.section.test(line) &&
-		!syntax.commentLine.test(line) &&
-		!syntax.freeform.test(withoutBadges.replace(WORD_VALUE_RE, '0'))
+	if (!syntax.stripsComments || syntax.section.test(line) || syntax.commentLine.test(line)) {
+		return false;
+	}
+	const command = withoutBadges.replace(syntax.inlineComment, (match) =>
+		match.startsWith('"') ? '""' : match.slice(0, match.search(/\S/))
 	);
+	return !syntax.freeform.test(command.replace(WORD_VALUE_RE, '0'));
 }
 
 export function commandPart(syntax: Syntax, line: string): string {

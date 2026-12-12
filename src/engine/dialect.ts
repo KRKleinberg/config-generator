@@ -8,7 +8,7 @@ export interface BannerGrammar {
 	readonly delimiter: string | null;
 }
 
-/** A pattern only this platform's configs contain, and how much it counts. */
+/** A pattern that points to this platform, and how much it counts. */
 export interface Sign {
 	readonly pattern: RegExp;
 	readonly weight: number;
@@ -25,6 +25,8 @@ export interface Dialect {
 	/** Spaces per level in the platform's running config. */
 	readonly indent: number;
 	readonly descriptionMax: number;
+	/** Captures the text of a description command, for the length check. */
+	readonly description: RegExp;
 	/** Commands where a mid-line leader is text, such as descriptions and keys. */
 	readonly freeform: RegExp;
 	readonly banner: BannerGrammar | null;
@@ -41,6 +43,8 @@ const iosBanner: BannerGrammar = {
 const iosFreeform =
 	/^\s*(?:description|(?:\d+\s+)?remark|password|key-string|key\s+(?!chain\s)|enable\s+|username\s+|snmp-server\s+(?:contact|location|user\s+)|tacacs-server\s+key|radius-server\s+key|server-private\s+|crypto\s+isakmp\s+key|pre-shared-key|ntp\s+authentication-key|ip\s+ospf\s+(?:authentication-key|message-digest-key)|standby\s+\d+\s+authentication|vrrp\s+\d+\s+authentication|neighbor\s+\S+\s+password|access-list\s+\d+\s+remark)\b/i;
 
+const DESCRIPTION_RE = /^\s*description\s+(.*)$/i;
+
 const junosFreeform =
 	/\b(?:description|message|announcement|authentication-key|pre-shared-key|encrypted-password|plain-text-password|secret|key|community)\s/i;
 
@@ -54,6 +58,7 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '!',
 		indent: 1,
 		descriptionMax: 240,
+		description: DESCRIPTION_RE,
 		freeform: iosFreeform,
 		banner: iosBanner,
 		signs: [
@@ -82,6 +87,7 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '!',
 		indent: 2,
 		descriptionMax: 254,
+		description: DESCRIPTION_RE,
 		freeform: iosFreeform,
 		banner: iosBanner,
 		signs: [
@@ -99,6 +105,7 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '!',
 		indent: 3,
 		descriptionMax: 240,
+		description: DESCRIPTION_RE,
 		freeform: iosFreeform,
 		banner: { start: /^\s*banner\s+(?:motd|login)\s*$/i, delimiter: 'EOF' },
 		signs: [
@@ -124,6 +131,11 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '#',
 		indent: 4,
 		descriptionMax: 255,
+		// A set command names the description after its path, whose words may be quoted. A quoted
+		// description ends at its closing quote, and a backslash escapes the next character in it; a
+		// bare one runs to the end of the line. Neither counts a closing ; as text.
+		description:
+			/^\s*(?:set\s+(?:(?:"(?:[^"\\]|\\.)*"|[^\s"]+)\s+)*?)?description\s+(?:"((?:[^"\\]|\\.)*)".*|(\S(?:.*[^\s;])?)[\s;]*)$/i,
 		freeform: junosFreeform,
 		banner: null,
 		signs: [
@@ -133,8 +145,17 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 				weight: 4
 			},
 			{ pattern: /^\s*(?:interfaces|protocols|system|routing-options)\s*\{/m, weight: 4 },
-			{ pattern: /\b(?:ge|xe|et)-\d+\/\d+\/\d+/, weight: 3 },
-			{ pattern: /\bunit\s+\d+\s+family\b/, weight: 2 }
+			// Interface names count where a command names them, not in a description.
+			{
+				pattern:
+					/^[^\S\n]*(?:(?:set|delete|activate|deactivate)\s.*\b|interface\s+|member(?:-range)?\s+)?(?:ge|xe|et)-\d+\/\d+\/\d+/m,
+				weight: 3
+			},
+			{
+				pattern:
+					/^[^\S\n]*(?:(?:set|delete|activate|deactivate)\s.*\b|(?:interface\s+)?(?:ge|xe|et)-\S+\s+)?unit\s+\d+\s+family\b/m,
+				weight: 2
+			}
 		]
 	},
 	generic: {
@@ -146,6 +167,7 @@ export const dialects: Readonly<Record<DialectId, Dialect>> = {
 		comment: '!',
 		indent: 4,
 		descriptionMax: Number.POSITIVE_INFINITY,
+		description: DESCRIPTION_RE,
 		// Never matches.
 		freeform: /(?!)/,
 		banner: null,

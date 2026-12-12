@@ -1,0 +1,6 @@
+{
+	"dialect": "junos",
+	"values": {
+		"HOSTNAME": "r1"
+	}
+}

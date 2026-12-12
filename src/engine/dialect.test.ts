@@ -78,6 +78,16 @@ describe('detectDialect', () => {
 
 	it('ignores comments', () => {
 		expect(detectDialect('interface GigabitEthernet1/0/1\n! uplink to xe-0/0/1\n')).toBe('ios');
+		expect(detectDialect('interface GigabitEthernet1/0/1\n description to xe-0/0/1\n')).toBe('ios');
+		expect(detectDialect('interfaces {\n    xe-0/0/1 {\n')).toBe('junos');
+		expect(
+			detectDialect('aaa new-model\ndelete interfaces ge-0/0/1\nset system host-name r1\n')
+		).toBe('junos');
+		expect(
+			detectDialect(
+				'aaa new-model\ninterfaces {\n    interface-range r {\n        member ge-0/0/1;\n'
+			)
+		).toBe('junos');
 		expect(detectDialect('{# feature lacp #}\n')).toBeNull();
 	});
 });

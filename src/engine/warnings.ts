@@ -96,7 +96,8 @@ export function pasteWarnings(
 			}
 			continue;
 		}
-		const description = /^\s*description\s+(.*)$/i.exec(sent)?.[1];
+		// The first group that takes part in the match holds the text.
+		const description = syntax.dialect.description.exec(sent)?.slice(1).find(Boolean);
 		const max = syntax.dialect.descriptionMax;
 		if (description !== undefined && description.length > max) {
 			add(i, `Description exceeds ${String(max)} characters`);

@@ -1,0 +1,3 @@
+set system host-name r1 # the description of this router
+set interfaces ge-0/0/0 description "uplink # to core"
+set snmp location "Rack

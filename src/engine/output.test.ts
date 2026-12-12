@@ -93,6 +93,18 @@ describe('cleanOutputLines', () => {
 		);
 	});
 
+	it('reads a Junos freeform word only before the comment', () => {
+		expect(cleanOutputLines(junos, 'set system host-name r1 # the description of r1')).toBe(
+			'set system host-name r1'
+		);
+		expect(cleanOutputLines(junos, 'set interfaces ge-0/0/0 description uplink # to core')).toBe(
+			'set interfaces ge-0/0/0 description uplink # to core'
+		);
+		expect(cleanOutputLines(junos, 'set snmp location "the key room" # note')).toBe(
+			'set snmp location "the key room"'
+		);
+	});
+
 	it('keeps Generic lines as written, apart from sections', () => {
 		expect(cleanOutputLines(generic, '!!! Base\n  keep ! this')).toBe('  keep ! this');
 	});
