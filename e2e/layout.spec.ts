@@ -24,6 +24,15 @@ test('opens with only the primary side bar shown', async ({ page }) => {
 	}
 });
 
+test('labels cannot be selected, with the keyboard or the pointer', async ({ page }) => {
+	await page.keyboard.press('Control+A');
+	expect(await page.evaluate('getSelection().toString()')).toBe('');
+	await page.getByRole('main', { name: 'Config' }).getByText('Config').dblclick();
+	expect(await page.evaluate('getSelection().toString()')).toBe('');
+	await sideBar(page, 'Primary Side Bar').part.click({ clickCount: 3 });
+	expect(await page.evaluate('getSelection().toString()')).toBe('');
+});
+
 test('each layout button shows and hides its part', async ({ page }) => {
 	for (const { name, role, shown } of parts) {
 		const button = page.getByRole('button', { name, exact: true });
@@ -557,6 +566,8 @@ test.describe('resizing', () => {
 		});
 
 		test('a press on another sash during a drag selects no text', async ({ page }) => {
+			// Labels can't be selected; this stands in for text that can, such as the config's.
+			await page.evaluate("document.documentElement.style.userSelect = 'text'");
 			const primary = sideBar(page, 'Primary Side Bar');
 			const panel = page.getByRole('region', { name: 'Panel', exact: true, includeHidden: true });
 			await page.getByRole('button', { name: 'Panel', exact: true }).click();

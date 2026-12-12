@@ -95,3 +95,94 @@ test('text on the highlighted row is full strength', async ({ page }) => {
 	await expect(options.nth(0).locator('kbd').first()).toHaveCSS('color', text);
 	await expect(options.nth(1).locator('kbd').first()).toHaveCSS('color', muted);
 });
+
+// The computed corner radius, in px, of the first or last element a selector matches.
+async function radius(page: Page, selector: string, corner = 'TopRight', last = false) {
+	const element = `[...document.querySelectorAll(${JSON.stringify(selector)})].at(${last ? '-1' : '0'})`;
+	return parseFloat(
+		String(await page.evaluate(`getComputedStyle(${element}).border${corner}Radius`))
+	);
+}
+
+// The inner element sits as far in from the outer one on both sides of their left corner, and its
+// radius there is that much smaller.
+async function expectParallel(
+	page: Page,
+	outer: string,
+	inner: string,
+	side: 'Top' | 'Bottom',
+	last = false
+) {
+	const a = await page.locator(outer).boundingBox();
+	const b = await page
+		.locator(inner)
+		.nth(last ? -1 : 0)
+		.boundingBox();
+	if (!a || !b) throw new Error('An element is hidden');
+	const inset = b.x - a.x;
+	expect(inset).toBeGreaterThan(0);
+	expect(side === 'Top' ? b.y - a.y : a.y + a.height - (b.y + b.height)).toBeCloseTo(inset);
+	const corner = `${side}Left`;
+	expect(await radius(page, outer, corner)).toBeCloseTo(
+		(await radius(page, inner, corner, last)) + inset
+	);
+}
+
+test('menus and the Command Palette round their corners parallel to the rows inside', async ({
+	page
+}) => {
+	await page.getByRole('menuitem', { name: 'View' }).click();
+	await expectParallel(page, '[role=menu]', '[role=menu] [aria-keyshortcuts]', 'Bottom', true);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+
+	await page.keyboard.press('Control+Shift+P');
+	await expectParallel(page, 'dialog', '[role=combobox]', 'Top');
+	await expectParallel(page, 'dialog', '[role=option]', 'Bottom', true);
+});
+
+test('controls share one corner radius, and cards, menus and the Command Palette another', async ({
+	page
+}) => {
+	const control = await radius(page, '[popovertarget=command-palette]');
+	const card = await radius(page, 'main');
+	expect(card).toBeGreaterThan(control);
+	const expectRadius = async (selector: string, expected: number) => {
+		expect(await radius(page, selector)).toBe(expected);
+	};
+
+	await expectRadius('[role=menubar] [role=menuitem]', control);
+	await expectRadius('button[aria-label=Panel]', control);
+	await page.getByRole('menuitem', { name: 'View' }).click();
+	await expectRadius('[role=menu]', card);
+	await expectRadius('[role=menu] [aria-keyshortcuts]', control);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+
+	await page.keyboard.press('Control+Shift+P');
+	await expectRadius('dialog', card);
+	await expectRadius('[role=combobox]', control);
+	await expectRadius('[role=option]', control);
+	await page.keyboard.press('Escape');
+
+	await page.getByRole('button', { name: 'Panel', exact: true }).hover();
+	await expect(page.getByText('Toggle Panel (Ctrl+J)')).toBeVisible();
+	await expectRadius('#panel-tooltip', control);
+});
+
+test('the Command Palette covers the search box under it, corners included', async ({ page }) => {
+	const search = page.getByRole('button', { name: 'Search' });
+	const palette = page.getByRole('dialog', { name: 'Command Palette' });
+	for (const width of [1280, 1920]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.keyboard.press('Control+Shift+P');
+		const [box, cover] = [await search.boundingBox(), await palette.boundingBox()];
+		if (!box || !cover) throw new Error('An element is hidden');
+		// The palette's corners are rounder, so the box sits in by the difference.
+		const inset =
+			(await radius(page, 'dialog')) - (await radius(page, '[popovertarget=command-palette]'));
+		expect(box.x - cover.x).toBeGreaterThanOrEqual(inset);
+		expect(cover.x + cover.width - (box.x + box.width)).toBeGreaterThanOrEqual(inset);
+		await page.keyboard.press('Escape');
+	}
+});

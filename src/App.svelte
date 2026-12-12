@@ -503,7 +503,9 @@
 		display: flex;
 		gap: 6px;
 		align-items: center;
-		width: min(600px, 40vw);
+		/* Narrower than the Command Palette that opens over it, so its corners stay inside the
+		   palette's rounder ones. */
+		width: min(calc(var(--size-palette) - 2 * (var(--size-card-inset) + 1px)), 40vw);
 		height: 24px;
 		padding: 0 8px;
 		font: inherit;
@@ -511,7 +513,7 @@
 		cursor: pointer;
 		background: var(--color-raised);
 		border: 1px solid var(--color-raised-line);
-		border-radius: var(--radius-card);
+		border-radius: var(--radius-control);
 	}
 
 	.search:hover {

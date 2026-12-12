@@ -412,6 +412,7 @@
 		padding: 0 8px;
 		font: inherit;
 		color: var(--color-text);
+		cursor: pointer;
 		background: none;
 		border: 0;
 		border-radius: var(--radius-control);
@@ -476,7 +477,7 @@
 		min-width: 160px;
 		max-height: 100%;
 		margin: 0;
-		padding: 4px 0;
+		padding: var(--size-card-inset) 0;
 		color: var(--color-text);
 		background: var(--color-surface-glass);
 		backdrop-filter: var(--glass-filter);
@@ -506,8 +507,9 @@
 		display: flex;
 		align-items: center;
 		height: 24px;
-		margin: 0 4px;
+		margin: 0 var(--size-card-inset);
 		white-space: nowrap;
+		cursor: pointer;
 		border-radius: var(--radius-control);
 	}
 

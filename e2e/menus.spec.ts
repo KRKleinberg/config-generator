@@ -37,6 +37,14 @@ test('View lists its commands with their keys, and checks the parts that show', 
 	await expect(view(page)).toHaveAttribute('aria-keyshortcuts', 'Alt+V');
 });
 
+test('View and its items show the hand cursor', async ({ page }) => {
+	await expect(view(page)).toHaveCSS('cursor', 'pointer');
+	await view(page).click();
+	for (const name of ['Command Palette...', 'Primary Side Bar', 'Secondary Side Bar', 'Panel']) {
+		await expect(item(page, name)).toHaveCSS('cursor', 'pointer');
+	}
+});
+
 test('a shortcut pressed in the menu bar closes it and runs where focus was', async ({ page }) => {
 	await button(page, 'Panel').focus();
 	await page.keyboard.press('Alt+V');

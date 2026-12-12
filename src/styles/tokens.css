@@ -21,9 +21,14 @@
 	--size-top-bar: 36px;
 	--size-tab-bar: 32px;
 	--size-status-bar: 32px;
+	--size-palette: 600px;
 
-	--radius-card: 6px;
-	--radius-control: 4px;
+	--radius-control: 5px;
+	--radius-key: 3px;
+	/* Cards, menus and the Command Palette round their corners to run parallel to those of controls
+	   held this far in from a 1px border, as the rows of menus and the palette are. */
+	--size-card-inset: 4px;
+	--radius-card: calc(var(--radius-control) + var(--size-card-inset) + 1px);
 
 	/* Menus, the Command Palette and tooltips let what is under them show through, blurred. */
 	--glass-opacity: 40%;
