@@ -294,7 +294,8 @@ test('dialect syntax compiles as in the legacy tool', async ({ page }) => {
 					String(SECTION_RE),
 					String(COMMENT_LINE_RE),
 					String(BARE_COMMENT_RE),
-					String(CLEAN_BADGE_RE)
+					CLEAN_BADGE_RE.source,
+					CLEAN_BADGE_RE.flags.replace('g', '')
 				];
 			}),
 		setups
@@ -314,7 +315,8 @@ test('dialect syntax compiles as in the legacy tool', async ({ page }) => {
 			String(compiled.section),
 			String(compiled.commentLine),
 			String(compiled.bareComment),
-			String(compiled.badge)
+			compiled.badge.source,
+			compiled.badge.flags.replace('g', '')
 		];
 	});
 

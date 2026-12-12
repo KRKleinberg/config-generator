@@ -17,5 +17,8 @@ describe('formatProblem', () => {
 		expect(
 			formatProblem({ severity: 'warning', code: 'unused-value', message: 'VLAN is never used' })
 		).toBe('warning unused-value: VLAN is never used');
+		expect(formatProblem({ severity: 'info', code: 'x', message: 'y', location: undefined })).toBe(
+			'info x: y'
+		);
 	});
 });

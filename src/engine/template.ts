@@ -1,4 +1,5 @@
 import { EXPRESSION_RE, expressionVariables, VAR_NAME_RE, type Values } from './expression.ts';
+import { everyMatch } from './text.ts';
 
 // One pass, so a comment ends at its first #} as in Jinja. A line of comments alone goes with its
 // newline, so it leaves no blank line.
@@ -23,7 +24,7 @@ export function templateVariables(template: string): string[] {
 	// Separate scans, so a broken expression can't swallow a condition; names keep the order they
 	// are first used in.
 	const uses = [
-		...[...text.matchAll(EXPRESSION_RE)].map((match) => ({
+		...[...text.matchAll(everyMatch(EXPRESSION_RE))].map((match) => ({
 			at: match.index,
 			names: expressionVariables(match[1] ?? '')
 		})),

@@ -22,8 +22,14 @@ describe('compileSyntax', () => {
 
 	it('matches badges after whitespace only', () => {
 		const { badge } = compileSyntax(dialects.ios, defaultOutputSettings);
-		expect('hostname x !TODO: check'.match(badge)).toEqual(['!TODO: check']);
-		expect('secret P@ss!NOTE:1'.match(badge)).toBeNull();
+		expect(badge.exec('hostname x !TODO: check')?.[0]).toBe('!TODO: check');
+		expect(badge.test('secret P@ss!NOTE:1')).toBe(false);
+	});
+
+	it('shares regexes that give the same answer on every call', () => {
+		const { badge, inlineComment } = compileSyntax(dialects.ios, defaultOutputSettings);
+		expect([badge.test('x !A: b'), badge.test('x !A: b')]).toEqual([true, true]);
+		expect([inlineComment.test('x ! b'), inlineComment.test('x ! b')]).toEqual([true, true]);
 	});
 
 	it('adds site freeform commands, escaped', () => {

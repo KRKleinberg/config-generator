@@ -22,6 +22,7 @@ describe('log', () => {
 	});
 
 	it('writes debug output in development', () => {
+		vi.stubEnv('DEV', true);
 		const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
 
 		log.debug('state', 1);

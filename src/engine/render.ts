@@ -7,6 +7,7 @@ import {
 import { cleanFormatting, cleanOutputLines, revealBanners, stripBadges } from './output.ts';
 import type { Syntax } from './syntax.ts';
 import { resolveConditionals, stripComments } from './template.ts';
+import { everyMatch } from './text.ts';
 import { restoreTokens, token } from './tokens.ts';
 import { pasteWarnings, type PasteWarning } from './warnings.ts';
 
@@ -27,7 +28,7 @@ export function renderConfig(template: string, values: Values, syntax: Syntax): 
 	let text = resolveConditionals(stripComments(template), values);
 	// Values pass the badge and comment strips as tokens, so their text is never read as markup. Only
 	// the parts a device reads as banner syntax are written out first.
-	text = text.replace(EXPRESSION_RE, (match: string, content: string) => {
+	text = text.replace(everyMatch(EXPRESSION_RE), (match: string, content: string) => {
 		const { text: value, filled } = evaluateExpression(content, values);
 		const placeholder = add(filled ? value : match);
 		if (!filled) unfilled.add(placeholder);

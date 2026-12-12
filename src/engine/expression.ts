@@ -25,7 +25,7 @@ type Value =
 
 type Apply = (current: Value, arg: string | null) => Value;
 
-export const EXPRESSION_RE = /\{\{(.+?)\}\}/g;
+export const EXPRESSION_RE = /\{\{(.+?)\}\}/;
 // An argument is a quoted string, where a backslash escapes the next character.
 const FILTER_RE = /^(\w+)(?:\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")\s*\))?$/;
 export const VAR_NAME_RE = /^\w[\w.-]*$/;

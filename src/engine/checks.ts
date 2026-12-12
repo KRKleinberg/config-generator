@@ -5,6 +5,7 @@ import {
 	unsupportedFilters
 } from './expression.ts';
 import { stripComments } from './template.ts';
+import { everyMatch } from './text.ts';
 
 const UNSUPPORTED_TAG_RE = /\{%\s*(?!if\b|else\b|endif\b)([\w-]+)\b/g;
 const IF_TAG_RE = /\{%\s*if\b([\s\S]*?)%\}/g;
@@ -26,7 +27,7 @@ export function templateIssues(template: string): string[] {
 	for (const [, tag = ''] of text.matchAll(UNSUPPORTED_TAG_RE)) {
 		issues.add(`Unsupported tag \`{% ${tag} %}\``);
 	}
-	for (const [expression, content = ''] of text.matchAll(EXPRESSION_RE)) {
+	for (const [expression, content = ''] of text.matchAll(everyMatch(EXPRESSION_RE))) {
 		if (!isValidExpression(content)) issues.add(`Invalid variable expression \`${expression}\``);
 		for (const filter of unsupportedFilters(content)) {
 			issues.add(
@@ -43,7 +44,9 @@ export function templateIssues(template: string): string[] {
 		}
 	}
 	// An expression split across lines never matches EXPRESSION_RE, so it renders as written.
-	if (/\{\{|\}\}/.test(text.replace(EXPRESSION_RE, ''))) issues.add('`{{ }}` split across lines');
+	if (/\{\{|\}\}/.test(text.replace(everyMatch(EXPRESSION_RE), ''))) {
+		issues.add('`{{ }}` split across lines');
+	}
 	for (const [, condition = ''] of text.matchAll(IF_TAG_RE)) {
 		if (!CONDITION_RE.test(condition)) issues.add(`Unsupported condition \`{% if${condition}%}\``);
 	}
