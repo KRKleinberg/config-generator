@@ -1,0 +1,2 @@
+hostname ber,sw,01
+snmp-server contact NOC, see \"show users\"

@@ -1,4 +1,9 @@
-import { EXPRESSION_RE, isValidExpression, unsupportedFilters } from './expression.ts';
+import {
+	EXPRESSION_RE,
+	isValidExpression,
+	parseExpression,
+	unsupportedFilters
+} from './expression.ts';
 import { stripComments } from './template.ts';
 
 const UNSUPPORTED_TAG_RE = /\{%\s*(?!if\b|else\b|endif\b)([\w-]+)\b/g;
@@ -28,6 +33,12 @@ export function templateIssues(template: string): string[] {
 				filter === ''
 					? `Empty filter in \`${expression}\``
 					: `Unsupported filter \`${filter}\` in \`${expression}\``
+			);
+		}
+		// Jinja joins with nothing, where many templates expect commas, so the separator is asked for.
+		if (parseExpression(content).filters.some(({ name, arg }) => name === 'join' && arg === null)) {
+			issues.add(
+				`\`join\` without a separator in \`${expression}\` joins with nothing; write \`join(',')\` or \`join('')\``
 			);
 		}
 	}

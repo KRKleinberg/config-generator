@@ -26,15 +26,19 @@ type Value =
 type Apply = (current: Value, arg: string | null) => Value;
 
 export const EXPRESSION_RE = /\{\{(.+?)\}\}/g;
-const FILTER_RE = /^(\w+)(?:\(\s*['"](.*?)['"]\s*\))?$/;
+// An argument is a quoted string, where a backslash escapes the next character.
+const FILTER_RE = /^(\w+)(?:\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")\s*\))?$/;
 export const VAR_NAME_RE = /^\w[\w.-]*$/;
 
 function splitOnPipe(chain: string): string[] {
 	const parts: string[] = [];
 	let current = '';
 	let quote = '';
+	let escaped = false;
 	for (const ch of chain) {
-		if (!quote && (ch === "'" || ch === '"')) quote = ch;
+		if (escaped) escaped = false;
+		else if (quote && ch === '\\') escaped = true;
+		else if (!quote && (ch === "'" || ch === '"')) quote = ch;
 		else if (quote && ch === quote) quote = '';
 		else if (!quote && ch === '|') {
 			parts.push(current);
@@ -70,7 +74,9 @@ export function parseExpression(content: string): Expression {
 	if (pipe !== -1) {
 		for (const part of splitOnPipe(expr.slice(pipe + 1))) {
 			const match = FILTER_RE.exec(part.trim());
-			if (match?.[1]) filters.push({ name: match[1], arg: match[2] ?? null });
+			// As in Jinja, \\, \' and \" stand for the character itself.
+			const arg = (match?.[2] ?? match?.[3])?.replace(/\\(['"\\])/g, '$1') ?? null;
+			if (match?.[1]) filters.push({ name: match[1], arg });
 			else malformed.push(part.trim());
 		}
 	}
@@ -98,7 +104,7 @@ const FILTERS: ReadonlyMap<string, Apply> = new Map<string, Apply>([
 	[
 		'join',
 		(current, arg) =>
-			current.list ? { list: false, value: current.value.join(arg ?? ',') } : current
+			current.list ? { list: false, value: current.value.join(arg ?? '') } : current
 	]
 ]);
 

@@ -31,10 +31,21 @@ describe('parseExpression', () => {
 	it('sets aside filter parts that do not parse', () => {
 		expect(parseExpression('HOST | default(none) | upper').malformed).toEqual(['default(none)']);
 		expect(parseExpression('HOST | upper | ').malformed).toEqual(['']);
+		expect(parseExpression(`HOST | default('x")`).malformed).toEqual([`default('x")`]);
 	});
 
 	it('keeps a pipe inside a quoted argument', () => {
 		expect(parseExpression("[A, B] | join(' | ')").filters).toEqual([{ name: 'join', arg: ' | ' }]);
+	});
+
+	it('reads backslash escapes in a quoted argument', () => {
+		expect(parseExpression(String.raw`HOST | default('it\'s|x') | upper`).filters).toEqual([
+			{ name: 'default', arg: "it's|x" },
+			{ name: 'upper', arg: null }
+		]);
+		expect(parseExpression(String.raw`HOST | default("a \"b\" \\ \n")`).filters).toEqual([
+			{ name: 'default', arg: String.raw`a "b" \ \n` }
+		]);
 	});
 });
 
@@ -57,6 +68,10 @@ describe('evaluateExpression', () => {
 			text: 'n/a',
 			filled: true
 		});
+	});
+
+	it('joins with nothing when join has no argument', () => {
+		expect(evaluateExpression('[A, C] | join', values).text).toBe('ac');
 	});
 
 	it('joins the non-empty members of a list', () => {
