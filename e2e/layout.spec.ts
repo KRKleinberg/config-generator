@@ -172,6 +172,78 @@ test.describe('tooltips', () => {
 		await expect(tooltip(page, primary.name, primary.keys)).toBeVisible();
 	});
 
+	test('stay hidden when a menu or the Command Palette hands focus back', async ({ page }) => {
+		const [primary] = parts;
+		const button = page.getByRole('button', { name: primary.name, exact: true });
+		const tip = tooltip(page, primary.name, primary.keys);
+		await button.click();
+		await page.mouse.move(640, 400);
+
+		await page.getByRole('menuitem', { name: 'View' }).click();
+		await page.getByRole('menu').getByText(primary.name).click();
+		await expect(button).toBeFocused();
+		await page.waitForTimeout(700);
+		await expect(tip).toBeHidden();
+
+		await page.keyboard.press('Control+Shift+P');
+		await page.keyboard.type(primary.name);
+		await page.keyboard.press('Enter');
+		await expect(button).toBeFocused();
+		await page.mouse.move(600, 400);
+		await page.waitForTimeout(700);
+		await expect(tip).toBeHidden();
+
+		await button.hover();
+		await expect(tip).toBeVisible();
+	});
+
+	test('stay hidden when focus comes back to the button under a resting pointer', async ({
+		page
+	}) => {
+		const [, panel] = parts;
+		const button = page.getByRole('button', { name: panel.name, exact: true });
+		const tip = tooltip(page, panel.name, panel.keys);
+		await button.click();
+		for (const keys of [
+			['F1', 'Escape'],
+			['Alt+V', 'Escape', 'Escape']
+		]) {
+			for (const key of keys) await page.keyboard.press(key);
+			await expect(button).toBeFocused();
+			await page.waitForTimeout(700);
+			await expect(tip).toBeHidden();
+		}
+
+		await page.mouse.move(640, 400);
+		await button.hover();
+		await expect(tip).toBeVisible();
+	});
+
+	test('stay hidden when focus comes back after a Tab released in another window', async ({
+		page,
+		context
+	}) => {
+		const [primary, panel] = parts;
+		const button = page.getByRole('button', { name: primary.name, exact: true });
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+		await page.getByRole('button', { name: panel.name, exact: true }).focus();
+		await page.keyboard.down('Tab');
+		const other = await context.newPage();
+		await expect.poll(() => page.evaluate('document.hasFocus()')).toBe(false);
+		await other.keyboard.up('Tab');
+		await page.bringToFront();
+		await other.close();
+
+		await button.click();
+		await page.mouse.move(640, 400);
+		await page.getByRole('menuitem', { name: 'View' }).click();
+		await page.getByRole('menu').getByText(primary.name).click();
+		await expect(button).toBeFocused();
+		await page.waitForTimeout(700);
+		await expect(tooltip(page, primary.name, primary.keys)).toBeHidden();
+	});
+
 	test('show on keyboard focus, and Esc hides them', async ({ page }) => {
 		const [primary] = parts;
 		await page.getByRole('button', { name: 'Search' }).focus();
