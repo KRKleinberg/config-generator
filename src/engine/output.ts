@@ -1,4 +1,4 @@
-import type { Syntax } from './syntax.ts';
+import { QUOTED_RE, type Syntax } from './syntax.ts';
 import { TOKEN_RE } from './tokens.ts';
 
 export interface BannerStart {
@@ -29,11 +29,20 @@ function dedent({ stripsIndent }: Syntax, line: string): string {
 // A value that is a word of its own counts as a number, as in access-list {{ N }} remark.
 const WORD_VALUE_RE = new RegExp(`(?<!\\S)${TOKEN_RE.source}(?!\\S)`, 'gu');
 
+// A word inside a badge never makes a line sent as written.
+function dropsInlineComment(syntax: Syntax, line: string, withoutBadges = line): boolean {
+	return (
+		syntax.stripsComments &&
+		!syntax.section.test(line) &&
+		!syntax.commentLine.test(line) &&
+		!syntax.freeform.test(withoutBadges.replace(WORD_VALUE_RE, '0'))
+	);
+}
+
 export function commandPart(syntax: Syntax, line: string): string {
 	if (syntax.section.test(line)) return '';
-	if (!syntax.stripsComments) return line;
-	if (syntax.commentLine.test(line)) return '';
-	if (syntax.freeform.test(line.replace(WORD_VALUE_RE, '0'))) return line;
+	if (syntax.stripsComments && syntax.commentLine.test(line)) return '';
+	if (!dropsInlineComment(syntax, line)) return line;
 	return line.replace(syntax.inlineComment, (match) => (match.startsWith('"') ? match : ''));
 }
 
@@ -76,22 +85,49 @@ export function cleanFormatting({ dialect }: Syntax, text: string): string {
 /** Banner text keeps its badges; a banner's opening and closing lines lose theirs. */
 export function stripBadges(syntax: Syntax, text: string): string {
 	const fixedDelimiter = syntax.dialect.banner?.delimiter ?? null;
-	// A badge that starts inside a quoted string ends at the closing quote.
-	const cut = (line: string, from = 0, to = line.length): string => {
-		let seen = 0;
-		let quotes = 0;
-		return line.slice(from, to).replace(syntax.badge, (match: string, offset: number) => {
-			for (const end = from + offset; seen < end; seen++) if (line[seen] === '"') quotes++;
-			const quote = match.indexOf('"');
-			if (quote === -1 || quotes % 2 === 0) return '';
-			return match.slice(0, quote).endsWith(':') ? match : match.slice(quote);
-		});
+	// Strings are found on the line as written, so removing a badge never changes how quotes pair.
+	const cut = (line: string, from = 0, to = line.length, commandLine = false): string => {
+		const strings = [...line.matchAll(new RegExp(QUOTED_RE, 'g'))].map(({ 0: quoted, index }) => ({
+			start: index,
+			end: index + quoted.length
+		}));
+		const within = (at: number) => strings.find(({ start, end }) => start < at && at < end);
+		let kept = '';
+		let next = from;
+		let comment = -1;
+		for (const { 0: badge, index } of line.slice(from, to).matchAll(syntax.badge)) {
+			const start = from + index;
+			let end = start + badge.length;
+			const string = within(start);
+			if (string) {
+				// A badge that starts inside a quoted string ends at the closing quote.
+				const quote = string.end - 1;
+				if (quote < end) {
+					if (line.slice(start, quote).endsWith(':')) continue;
+					end = quote;
+				}
+			} else if (commandLine && comment === -1) {
+				comment = kept.length + start - next;
+			}
+			kept += line.slice(next, start);
+			next = end;
+		}
+		kept += line.slice(next, to);
+		// A comment line keeps its leader once its badges are gone, so it stays a comment.
+		const leader = commandLine ? syntax.commentLine.exec(line) : null;
+		if (leader && kept.trim() !== '' && !syntax.commentLine.test(kept)) {
+			return leader[0] + kept.trimStart();
+		}
+		// The first badge outside a string starts the line's comment, which goes with it.
+		return comment !== -1 && dropsInlineComment(syntax, line, kept) ? kept.slice(0, comment) : kept;
 	};
 	// An opening line splits at its closing delimiter, so no badge swallows it.
 	const command = (line: string): string => {
-		const banner = fixedDelimiter === null ? bannerStart(syntax, line) : null;
-		const close = banner ? line.indexOf(line.charAt(banner.at), banner.at + 1) : -1;
-		return close === -1 ? cut(line) : cut(line, 0, close) + cut(line, close);
+		const banner = bannerStart(syntax, line);
+		const close =
+			banner && fixedDelimiter === null ? line.indexOf(line.charAt(banner.at), banner.at + 1) : -1;
+		if (close !== -1) return cut(line, 0, close) + cut(line, close);
+		return cut(line, 0, line.length, banner === null);
 	};
 	let delimiter: string | null = null;
 	const lines = text.split('\n');
