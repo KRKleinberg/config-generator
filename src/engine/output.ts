@@ -8,18 +8,23 @@ export interface BannerStart {
 }
 
 /** delimiter is null when the banner closes on its opening line. */
-export function bannerStart({ dialect }: Syntax, line: string): BannerStart | null {
-	const grammar = dialect.banner;
-	const match = grammar?.start.exec(line);
-	if (!grammar || !match) return null;
+export function bannerStart(syntax: Syntax, line: string): BannerStart | null {
+	const grammar = syntax.dialect.banner;
+	if (!grammar) return null;
+	// A banner that ends on a line of its own opens with a command, read as it is sent.
+	const match = grammar.start.exec(grammar.delimiter === null ? line : commandPart(syntax, line));
+	if (!match) return null;
 	const [opening, captured = ''] = match;
 	const at = opening.length - 1;
 	if (grammar.delimiter !== null) return { delimiter: grammar.delimiter, at };
 	return { delimiter: line.slice(opening.length).includes(captured) ? null : captured, at };
 }
 
-export function bannerCloses({ dialect }: Syntax, line: string, delimiter: string): boolean {
-	return dialect.banner?.delimiter ? line.trim() === delimiter : line.includes(delimiter);
+export function bannerCloses(syntax: Syntax, line: string, delimiter: string): boolean {
+	// A closing line of its own is read as it is sent, like the command that opens the banner.
+	return syntax.dialect.banner?.delimiter
+		? commandPart(syntax, line).trim() === delimiter
+		: line.includes(delimiter);
 }
 
 function dedent({ stripsIndent }: Syntax, line: string): string {
@@ -47,17 +52,20 @@ export function commandPart(syntax: Syntax, line: string): string {
 }
 
 export function cleanOutputLines(syntax: Syntax, text: string): string {
+	const fixedDelimiter = syntax.dialect.banner?.delimiter ?? null;
 	const out: string[] = [];
 	let delimiter: string | null = null;
 	for (const line of text.split('\n')) {
 		if (delimiter !== null) {
-			out.push(line);
-			if (bannerCloses(syntax, line, delimiter)) delimiter = null;
+			const closes = bannerCloses(syntax, line, delimiter);
+			// A closing line of its own is sent bare, so the device ends the banner there too.
+			out.push(closes && fixedDelimiter !== null ? fixedDelimiter : line);
+			if (closes) delimiter = null;
 			continue;
 		}
 		const banner = bannerStart(syntax, line);
 		if (banner) {
-			out.push(dedent(syntax, line));
+			out.push(dedent(syntax, fixedDelimiter === null ? line : commandPart(syntax, line)));
 			delimiter = banner.delimiter;
 			continue;
 		}
@@ -146,7 +154,7 @@ export function stripBadges(syntax: Syntax, text: string): string {
 					const at =
 						fixedDelimiter === null
 							? line.indexOf(delimiter)
-							: cut(line).trim() === delimiter
+							: commandPart(syntax, cut(line)).trim() === delimiter
 								? 0
 								: -1;
 					if (at === -1) return line;

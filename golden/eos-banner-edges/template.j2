@@ -1,0 +1,9 @@
+hostname {{ HOSTNAME }}
+banner login ! shown before login
+Authorized access only ! kept
+EOF
+banner motd
+  Maintenance window ! kept
+  EOF
+interface Ethernet1
+ shutdown ! dropped

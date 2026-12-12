@@ -68,6 +68,13 @@ describe('parseSections', () => {
 		).toEqual([null]);
 	});
 
+	it('reads a fixed-delimiter banner from the opener that is sent', () => {
+		const eos = compileSyntax(dialects.eos, defaultOutputSettings);
+		expect(
+			parseSections(eos, 'banner motd ! note\n!!! A\n  EOF\n!!! B').map(({ name }) => name)
+		).toEqual([null, 'B']);
+	});
+
 	it('reads markers after a banner that never closes', () => {
 		expect(parseSections(ios, 'banner motd ^\n!!! A').map(({ name }) => name)).toEqual([null, 'A']);
 	});

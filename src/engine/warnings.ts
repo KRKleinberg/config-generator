@@ -44,7 +44,11 @@ export function pasteWarnings(
 		let command = line;
 		let from = 0;
 		if (open !== null) {
-			if (bannerCloses(syntax, line, open)) open = null;
+			if (bannerCloses(syntax, line, open)) {
+				open = null;
+				// A closing line of its own is sent bare.
+				if (fixedDelimiter !== null) command = fixedDelimiter;
+			}
 		} else {
 			const start = bannerStart(syntax, line);
 			if (start) {
@@ -54,9 +58,9 @@ export function pasteWarnings(
 					open = start.delimiter;
 					openedOn = i;
 				}
-			} else {
-				command = commandPart(syntax, line);
 			}
+			// Only banner text after a delimiter is sent as written.
+			if (start === null || fixedDelimiter !== null) command = commandPart(syntax, line);
 		}
 		// Trailing whitespace is trimmed from the config, so it is never sent.
 		const sent = restore(command).trimEnd();

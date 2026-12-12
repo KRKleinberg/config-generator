@@ -22,6 +22,18 @@ describe('bannerStart', () => {
 		expect(bannerStart(eos, 'banner motd')?.delimiter).toBe('EOF');
 	});
 
+	it('reads a fixed-delimiter opener as it is sent', () => {
+		expect(bannerStart(eos, 'banner motd ! set by the template')).toEqual({
+			delimiter: 'EOF',
+			at: 10
+		});
+		const keepComments = compileSyntax(dialects.eos, {
+			...defaultOutputSettings,
+			stripComments: false
+		});
+		expect(bannerStart(keepComments, 'banner motd ! set by the template')).toBeNull();
+	});
+
 	it('ignores other lines', () => {
 		expect(bannerStart(ios, 'hostname x')).toBeNull();
 	});
@@ -69,6 +81,15 @@ describe('cleanOutputLines', () => {
 	it('keeps banner text as written', () => {
 		expect(cleanOutputLines(ios, ' banner motd ^C\n  Hi ! there\n^C\n hostname x')).toBe(
 			'banner motd ^C\n  Hi ! there\n^C\nhostname x'
+		);
+	});
+
+	it('sends a fixed-delimiter banner its opener and closing line as bare commands', () => {
+		expect(cleanOutputLines(eos, 'banner motd ! note\n  Hi ! there\n  EOF\n hostname x ! y')).toBe(
+			'banner motd\n  Hi ! there\nEOF\nhostname x'
+		);
+		expect(cleanOutputLines(eos, 'banner motd\nHi\nEOF ! end\nhostname x ! y')).toBe(
+			'banner motd\nHi\nEOF\nhostname x'
 		);
 	});
 
