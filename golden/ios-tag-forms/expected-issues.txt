@@ -1,0 +1,5 @@
+Empty filter in `{{ HOSTNAME | upper | }}`
+Unsupported condition `{% if -VOICE_VLAN %}`
+Unsupported tag `{% else if VOICE_VLAN %}`
+Unsupported tag `{%- if UPLINK -%}`
+Unsupported tag `{%- endif -%}`

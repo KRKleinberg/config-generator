@@ -20,11 +20,14 @@ describe('templateIssues', () => {
 
 	it('flags unknown, malformed and empty filters', () => {
 		expect(
-			templateIssues('{{ HOST | uppr }}\n{{ HOST | default(none) }}\n{{ HOST || upper }}\n')
+			templateIssues(
+				'{{ HOST | uppr }}\n{{ HOST | default(none) }}\n{{ HOST || upper }}\n{{ HOST | upper | }}\n'
+			)
 		).toEqual([
 			'Unsupported filter `uppr` in `{{ HOST | uppr }}`',
 			'Unsupported filter `default(none)` in `{{ HOST | default(none) }}`',
-			'Empty filter in `{{ HOST || upper }}`'
+			'Empty filter in `{{ HOST || upper }}`',
+			'Empty filter in `{{ HOST | upper | }}`'
 		]);
 	});
 
@@ -33,6 +36,30 @@ describe('templateIssues', () => {
 			'Invalid variable expression `{{ LOG HOST }}`',
 			"Unsupported condition `{% if A == 'x' %}`"
 		]);
+		expect(templateIssues('{% if -A %}\nx\n{% endif %}\n')).toEqual([
+			'Unsupported condition `{% if -A %}`'
+		]);
+	});
+
+	it('flags tags that render copies as written', () => {
+		const template = '{% if A %}\n{% else if B %}\n{%- else -%}\n{% %}\n{% endif A %}\n';
+		expect(templateIssues(template)).toEqual([
+			'Unsupported tag `{% else if B %}`',
+			'Unsupported tag `{%- else -%}`',
+			'Unsupported tag `{% %}`',
+			'Unsupported tag `{% endif A %}`'
+		]);
+		expect(templateIssues('{%- if A %\nx\n{%- endif -%}\n{%\n  - x\n%}\n')).toEqual([
+			'Unbalanced `{% %}`',
+			'Unsupported tag `{%- endif -%}`',
+			'Unsupported tag `{% - x %}`'
+		]);
+	});
+
+	it('checks a template full of unclosed tags quickly', () => {
+		const started = performance.now();
+		templateIssues('a {%\n'.repeat(20000));
+		expect(performance.now() - started).toBeLessThan(100);
 	});
 
 	it('flags unpaired comments, braces and tags', () => {

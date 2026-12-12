@@ -30,6 +30,7 @@ describe('parseExpression', () => {
 
 	it('sets aside filter parts that do not parse', () => {
 		expect(parseExpression('HOST | default(none) | upper').malformed).toEqual(['default(none)']);
+		expect(parseExpression('HOST | upper | ').malformed).toEqual(['']);
 	});
 
 	it('keeps a pipe inside a quoted argument', () => {

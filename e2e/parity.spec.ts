@@ -471,7 +471,9 @@ test('paste warnings match the legacy tool', async ({ page }) => {
 	expect(actual).toEqual(expected);
 });
 
-// Filter checks are new, and 1.x names only the first unsupported tag; see golden/ios-template-issues.
+// Filter checks and tags quoted as written are new, and 1.x names only the first unsupported tag;
+// see golden/ios-template-issues and golden/ios-tag-forms.
+const newCheck = /^(?:Unsupported|Empty) filter |^Unsupported tag `(?!\{% [\w-]+ %\}`$)/;
 const checkTemplates = [
 	...templates,
 	...expressions.map((content) => `hostname {{${content}}}\n`),
@@ -500,7 +502,7 @@ test('template checks match the legacy tool', async ({ page }) => {
 		checkTemplates
 	);
 	const actual = checkTemplates.map((text) =>
-		templateIssues(text).filter((issue) => !/^(?:Unsupported|Empty) filter /.test(issue))
+		templateIssues(text).filter((issue) => !newCheck.test(issue))
 	);
 
 	expect(actual).toEqual(expected);
