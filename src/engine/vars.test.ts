@@ -160,6 +160,14 @@ describe('parseVarsFile', () => {
 		expect(issues).toEqual([{ line: 1, severity: 'error', message: 'Unrecognized syntax' }]);
 	});
 
+	it('reads names that every object has, such as __proto__, like any other', () => {
+		const { entries, issues } = parseVarsFile('[__proto__]\ndefault = 1\n[constructor]\n');
+
+		expect(issues).toEqual([]);
+		expect([...entries.keys()]).toEqual(['__proto__', 'constructor']);
+		expect(entries.get('__proto__')?.settings.get('default')?.value).toBe('1');
+	});
+
 	it('lets a repeated variable replace the first one in its place', () => {
 		const { entries, issues } = parseVarsFile('[A]\ntype = int\n[B]\n[A]\ndefault = 1\n');
 

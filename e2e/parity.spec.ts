@@ -23,6 +23,7 @@ import * as sections from '../src/engine/sections.ts';
 import { readSessionV1 } from '../src/engine/session.ts';
 import * as syntax from '../src/engine/syntax.ts';
 import { resolveConditionals, stripComments } from '../src/engine/template.ts';
+import { normalizeLineEndings } from '../src/engine/text.ts';
 import { parseVarsFile } from '../src/engine/vars.ts';
 
 // Globals of the legacy config-generator.html, reachable in page.evaluate.
@@ -35,6 +36,7 @@ declare function rawWithIssues(template: string): {
 };
 declare function processConditionals(template: string, values: Record<string, string>): string;
 declare function stripTemplateComments(text: string): string;
+declare function toInternalEOL(text: string): string;
 declare function applyDialect(name: string): void;
 declare function cleanOutputLines(text: string): string;
 declare function cleanFormatting(text: string): string;
@@ -182,7 +184,6 @@ const templates = [
 	'{% if a.b-c %}\nx\n{% endif %}\n',
 	'{% if A\n%}\nx\n{% endif %}\n',
 	'{% if HOST %}\nhostname {{ HOST }}\n{% endif %}\n',
-	'{% if A %}\r\nx\r\n{% endif %}\r\n',
 	'{% if A and B %}\nx\n{% endif %}\n',
 	"{% if A == 'a' %}\nx\n{% endif %}\n",
 	'{%- if A -%}\nx\n{%- endif -%}\n',
@@ -196,7 +197,7 @@ const templates = [
 	'{% if A %}'.repeat(20) + 'x' + '{% endif %}'.repeat(20)
 ];
 
-test('expressions evaluate exactly as in the legacy tool', async ({ page }) => {
+test('expressions evaluate as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => {
@@ -220,7 +221,27 @@ test('expressions evaluate exactly as in the legacy tool', async ({ page }) => {
 	expect(actual).toEqual(expected);
 });
 
-test('conditionals and comments resolve exactly as in the legacy tool', async ({ page }) => {
+// Both tools read a template with \n line breaks only, so the template lists below hold no \r.
+const lineBreaks = [
+	'a\r\nb',
+	'a\rb',
+	'a\n\rb',
+	'a\r\r\nb',
+	'\r\n\r\n',
+	'{% if A %}\r\nx\r\n{% endif %}\r\n'
+];
+
+test('line breaks are read as in the legacy tool', async ({ page }) => {
+	await page.goto(legacy);
+	const expected = await page.evaluate(
+		(texts) => texts.map((text) => toInternalEOL(text)),
+		lineBreaks
+	);
+
+	expect(lineBreaks.map((text) => normalizeLineEndings(text))).toEqual(expected);
+});
+
+test('conditionals and comments resolve as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => {
@@ -258,7 +279,7 @@ const legacyFreeform = (freeform: RegExp): string =>
 		.replace(String.raw`user\s+)`, String.raw`user\s)`)
 		.replace(String.raw`server-private\s+`, String.raw`server-private\s`);
 
-test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) => {
+test('dialect syntax compiles as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) =>
@@ -315,7 +336,7 @@ const leaderTemplates = [
 	'### Section\n#NOT-A-BADGE'
 ];
 
-test('the generic leader is read exactly as in the legacy tool', async ({ page }) => {
+test('the generic leader is read as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => input.map((text) => markerLeader(text)),
@@ -341,7 +362,7 @@ const configs = [
 	'set system login message "Hi # there" # gone\n'
 ];
 
-test('output lines are cleaned exactly as in the legacy tool', async ({ page }) => {
+test('output lines are cleaned as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) =>
@@ -379,7 +400,7 @@ const renderValues: Record<string, string> = {
 // Intended differences from legacy are recorded in golden expected.txt files instead.
 const renders = [
 	'hostname {{ HOST }} !NOTE: set first\n!TODO: check\ninterface Gi1 !PORT: 1, 2\n',
-	'  !TODO: whole line\n\n!A: one !B: two\nx !LOW: lower-case keyword stays? no\n',
+	'  !TODO: whole line\n\n!A: one !B: two\nx !LOW: upper-case keyword\n',
 	'x !lower: kept\nP@ss!NOTE:1\ny !A:\nz !A:   \n',
 	'description {{ NOTE }}\nusername u secret {{ BANG }} !SEC: rotate\n',
 	'set "a !TAG: inside" b !TAG: outside\ndescription "a !TAG:" b\nset "x" "y !Q: z" w\n',
@@ -396,7 +417,7 @@ const renders = [
 	'  indented {{ MIXED | trim }}  \n\n\n'
 ];
 
-test('templates render exactly as in the legacy tool', async ({ page }) => {
+test('templates render as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => {
@@ -554,7 +575,7 @@ const detectTemplates = [
 	'username admin algorithm-type scrypt secret x\nspanning-tree portfast\ninterface range Gi1/0/1-2\n'
 ];
 
-test('the platform is detected exactly as in the legacy tool', async ({ page }) => {
+test('the platform is detected as in the legacy tool', async ({ page }) => {
 	// The template of each golden case too; other entries in golden/ are ignored.
 	const templates = [
 		...readdirSync(goldenDir, { withFileTypes: true })
@@ -612,7 +633,8 @@ const varsFiles = [
 	'[A]\ndescription = "a" "b"\nplaceholder = \'a\' or \'b\'\ndefault = "a#b" #c\n'
 ];
 
-test('vars files are read exactly as in the legacy tool', async ({ page }) => {
+// A name such as __proto__ is read like any other, where 1.x drops it; see vars.test.ts.
+test('vars files are read as in the legacy tool', async ({ page }) => {
 	const keys = [
 		'category',
 		'description',
@@ -709,7 +731,7 @@ const fieldRules = [
 	{ type: 'int', range: [1, 9], regex: '^0', error: null, choices: ['a', 'b'] }
 ] as const;
 
-test('field values are checked exactly as in the legacy tool', async ({ page }) => {
+test('field values are checked as in the legacy tool', async ({ page }) => {
 	const types = Object.keys(fieldTypes) as FieldTypeId[];
 	await page.goto(legacy);
 	const expected = await page.evaluate(
@@ -798,7 +820,9 @@ const definitionFiles = [
 	"[A]\nchoices = [ \"x\" , 'y z', it's ] # note\nrequires = ['B'] # C\n[B]\n"
 ];
 
-test('vars files are checked exactly as in the legacy tool', async ({ page }) => {
+// A definition that a repeated name replaces gets no checks, and categories and groups are judged
+// by the definitions that stay; see fields.test.ts.
+test('vars files are checked as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(files) =>
@@ -867,7 +891,7 @@ const detectionTemplates = [
 	'{{ 2 }}{{ 1 }}{{ HOST }}'
 ];
 
-test('template variables are detected exactly as in the legacy tool', async ({ page }) => {
+test('template variables are detected as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		({ files, templates }) =>
@@ -917,7 +941,8 @@ test('template variables are detected exactly as in the legacy tool', async ({ p
 			])
 		)
 	);
-	// By name: 1.x puts number-like names first and condition-only ones last; the engine keeps first use.
+	// By name: 1.x puts number-like names first and condition-only ones last; the engine keeps first
+	// use (see fields.test.ts).
 	const byName = (rows: unknown[][][]): unknown[][][] =>
 		rows.map((fields) => fields.toSorted(([a], [b]) => String(a).localeCompare(String(b))));
 	expect(byName(actual)).toEqual(byName(expected));
@@ -933,7 +958,6 @@ const sectionTemplates = [
 	'!!!\n!!! !\n!!!! !x\n!!!!!\n',
 	'pre\n{{ X }}\n!!! A\n',
 	'!!! A\n!!! B\nx',
-	'!!! A\r\nx\r\n',
 	'  !!! Indented\n',
 	'{# !!! inline #}\n{#\n!!! Hidden\n#}\n!!! Shown\n',
 	'{# a #} !!! after a comment\n',
@@ -958,7 +982,7 @@ const sectionTemplates = [
 	'banner motd !NOTE: set later\n!!! A\nx\n'
 ];
 
-test('sections and markers are read exactly as in the legacy tool', async ({ page }) => {
+test('sections and markers are read as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) =>
@@ -1124,7 +1148,7 @@ const resets: [template: string, text: string, index: number][] = [
 	['!!! A\nx\n!!! B\ny\n', '!!! A\nx2\n!!! N\nn\n!!! B\ny\n', 2]
 ];
 
-test('edits are matched to sections exactly as in the legacy tool', async ({ page }) => {
+test('edits are matched to sections as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => {
@@ -1264,7 +1288,16 @@ const sessions: unknown[] = [
 	{ ...session, varsFromFile: { BAD: { ...definition, regex: '(' } } },
 	{ ...session, templateFileName: '' },
 	{ ...session, templateFileName: '', templateSource: null, originalTemplateSource: null },
-	{ ...session, variableDefs: { HOST: { ...definition, choices: ['a', 'b'], secret: true } } }
+	{ ...session, variableDefs: { HOST: { ...definition, choices: ['a', 'b'], secret: true } } },
+	{
+		...session,
+		sections: [
+			{ name: null, baselineBody: null, override: null },
+			{ name: 'A', baselineBody: 'x', override: null },
+			{ name: 'B', isImportant: true, baselineBody: null, override: null },
+			{ name: 'C', baselineBody: 'y\n', override: '' }
+		]
+	}
 ];
 
 const invalidSessions: unknown[] = [
@@ -1290,7 +1323,7 @@ const invalidSessions: unknown[] = [
 	{ ...session, varsFromFile: { A: { choices: 'a' } } }
 ];
 
-test('version 1 sessions load exactly as in the legacy tool', async ({ page }) => {
+test('version 1 sessions load as in the legacy tool', async ({ page }) => {
 	const expected = [];
 	for (const saved of sessions) {
 		await page.goto(legacy);
@@ -1334,7 +1367,8 @@ test('version 1 sessions load exactly as in the legacy tool', async ({ page }) =
 						isImportant,
 						baselineBody,
 						override
-					])
+					]),
+					assembled: assembleFromRecords(sectionRecords)
 				};
 			}, JSON.stringify(saved))
 		);
@@ -1387,7 +1421,8 @@ test('version 1 sessions load exactly as in the legacy tool', async ({ page }) =
 				important,
 				baseline?.join('\n') ?? null,
 				override?.join('\n') ?? null
-			])
+			]),
+			assembled: sections.joinRecords(compiled, loaded.sections)
 		};
 	});
 	expect(actual).toEqual(expected);

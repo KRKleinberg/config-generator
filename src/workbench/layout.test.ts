@@ -40,6 +40,24 @@ describe('fitSideBars', () => {
 		});
 	});
 
+	it('shrinks widths the user set the same way', () => {
+		const widths = { primarySideBar: 400, secondarySideBar: 200 };
+
+		expect(fitSideBars(open, bothFit + 40, widths).widths).toEqual(widths);
+		expect(fitSideBars(open, bothFit - 10, widths).widths).toEqual({
+			primarySideBar: 350,
+			secondarySideBar: 200
+		});
+		expect(fitSideBars(open.toReversed(), bothFit - 10, widths).widths).toEqual({
+			primarySideBar: 350,
+			secondarySideBar: 200
+		});
+		expect(fitSideBars(open, 940, widths)).toEqual({
+			open: ['secondarySideBar'],
+			widths
+		});
+	});
+
 	it('closes the least recently used side bar once both are at their minimum', () => {
 		expect(fitSideBars(open, 941, defaultSizes)).toEqual({
 			open: ['primarySideBar', 'secondarySideBar'],

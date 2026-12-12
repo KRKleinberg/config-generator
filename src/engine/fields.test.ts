@@ -244,6 +244,17 @@ describe('readVarsFile', () => {
 		]);
 	});
 
+	it('judges categories and groups by the definitions a repeated name leaves', () => {
+		const { issues } = readVarsFile(
+			'[A]\ncategory = One\ngroup = g\n[B]\ncategory = Two\n[A]\ncategory = One\n[C]\ngroup = g\n'
+		);
+
+		expect(issues.map(({ line, message }) => [line, message])).toEqual([
+			[6, "Duplicate variable name: 'A'"],
+			[9, "Group 'g' has only one member"]
+		]);
+	});
+
 	it('lists file and field issues together in line order', () => {
 		const { issues } = readVarsFile('[A]\ntype = ip\nlabel = x\n[B]\n[B]\n');
 
@@ -263,6 +274,12 @@ describe('withTemplateFields', () => {
 			description: 'Found in template but not in vars file',
 			required: false
 		});
+	});
+
+	it('lists detected fields in order of first use, conditions included', () => {
+		const form = withTemplateFields(new Map(), '{{ HOST }}{% if B %}{{ A }}{% endif %}{% if C %}');
+
+		expect([...form.keys()]).toEqual(['HOST', 'B', 'A', 'C']);
 	});
 
 	it('makes every variable a required field without a vars file', () => {

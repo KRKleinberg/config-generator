@@ -5,3 +5,4 @@ alias exec tail show run | include 5"
 event manager applet NOTE
 action 1.0 syslog msg "Port ! 1"
 action 2.0 syslog msg "a " c
+action 3.0 syslog msg "Check !TODO:" now
