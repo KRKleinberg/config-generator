@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its check. Each push to dev and main gets a group of its
+# own, since a group keeps only one waiting run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -19,6 +25,8 @@ jobs:
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: true
+          # Pull requests reuse the store that pushes to dev and main save.
+          save-cache: ${{ github.event_name == 'push' }}
           require-lockfile: true
       - run: pnpm run format:check
       - run: pnpm run lint
