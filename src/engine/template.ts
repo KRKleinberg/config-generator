@@ -12,7 +12,8 @@ import { everyMatch } from './text.ts';
 const COMMENT_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)|\{#[\s\S]*?#\}/gm;
 // Each tag can match only one way, or a long line of tags backtracks exponentially.
 const TAG_LINE_RE = /^[ \t]*((?:\{%\s*(?:if\s[^%\n]*(?:\n\s*)?|else\s*|endif\s*)%\}[ \t]*)+)$/gm;
-// Innermost blocks only: a branch holds no other tag, so nested blocks resolve inside out.
+// Innermost blocks only: a branch holds no other if, else or endif, so nested blocks resolve inside
+// out.
 const IF_ELSE_RE = new RegExp(
 	String.raw`\{%\s*if\s+(not\s+)?(${VAR_NAME})\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)`,
 	'g'

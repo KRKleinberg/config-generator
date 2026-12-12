@@ -4,7 +4,10 @@ import { TOKEN_MARK, TOKEN_RE } from './tokens.ts';
 
 export interface BannerStart {
 	readonly delimiter: string | null;
-	/** Index of the command's last character: the delimiter, unless the banner ends with a closing line. */
+	/**
+	 * Index of the opener's last character: the delimiter, or for a banner that ends with a closing
+	 * line, the end of the opening command as sent, trailing spaces included.
+	 */
 	readonly at: number;
 }
 
