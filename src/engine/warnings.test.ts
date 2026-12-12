@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { dialects } from './dialect.ts';
 import { compileSyntax, defaultOutputSettings } from './syntax.ts';
+import { restoreTokens, token } from './tokens.ts';
 import { pasteWarnings } from './warnings.ts';
 
 const ios = compileSyntax(dialects.ios, defaultOutputSettings);
 
 function warnings(text: string): string[] {
-	return pasteWarnings(ios, text, (tokenized) => tokenized).map(
+	return pasteWarnings(ios, text, (tokenized) => tokenized, new Set()).map(
 		({ line, message }) => `${String(line)}: ${message}`
 	);
 }
@@ -29,6 +30,16 @@ describe('pasteWarnings', () => {
 		expect(warnings('a {% elif B %}\nb }}')).toEqual([
 			'0: Unrendered template syntax; the device will reject it',
 			'1: Unrendered template syntax; the device will reject it'
+		]);
+	});
+
+	it('flags each expression sent as written', () => {
+		const unrendered = new Set([token(0), token(2)]);
+		const text = `logging host ${token(0)} ${token(1)}\nx ! ${token(2)}`;
+		const restore = (tokenized: string) =>
+			restoreTokens(tokenized, ['{{ A B }}', 'x', '{{ c d }}']);
+		expect(pasteWarnings(ios, text, restore, unrendered)).toEqual([
+			{ line: 0, message: 'Unrendered template syntax; the device will reject it' }
 		]);
 	});
 

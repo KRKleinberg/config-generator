@@ -425,7 +425,8 @@ const warningValues: Record<string, string> = {
 	BRACES: 'a {% b }}'
 };
 
-// Invalid expressions and trailing value whitespace differ on purpose; see golden/ios-paste-warnings.
+// Trailing value whitespace differs on purpose, and an expression holding %, # or braces warns once
+// where the legacy tool warns per piece; see golden/ios-paste-warnings.
 const warningTemplates = [
 	'hostname {{ HOST }}\ninterface Gi1/0/1\n description {{ TAB }} and {{ ASK }}\n',
 	'!!! Section\n! comment? with\ttab\nsnmp-server location {{ UMLAUT }} ! why? not sent\n',
@@ -439,7 +440,8 @@ const warningTemplates = [
 	'banner motd\n{{ EOF }}\nEOF\n',
 	'banner motd\ntext?\nEOF\nend?\n',
 	'{% if MISSING %}\nx?\n{% endif %}\n{% elif B %}\n',
-	'description {{ MISSING }}\n\n\n'
+	'description {{ MISSING }}\n\n\n',
+	'logging host {{ LOG HOST }}\nbanner motd ^\n{{ a b }}\n^\nx ! {{ c d }}\n'
 ];
 
 test('paste warnings match the legacy tool', async ({ page }) => {
