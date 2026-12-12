@@ -1,0 +1,15 @@
+hostname SW-LAB-09
+!
+interface GigabitEthernet1/0/1
+{% if -VOICE_VLAN %}
+switchport voice vlan 20
+{% endif %}
+{% if DATA_VLAN %}
+switchport access vlan 10
+{% else if VOICE_VLAN %}
+switchport access vlan 1
+{% endif %}
+!
+{%- if UPLINK -%}
+interface GigabitEthernet1/0/48
+{%- endif -%}

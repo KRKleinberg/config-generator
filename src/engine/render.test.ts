@@ -62,6 +62,35 @@ describe('renderConfig', () => {
 		);
 	});
 
+	it('sends a token mark that the template holds as written', () => {
+		const { config, warnings } = renderConfig(
+			'description a\u{E000}\u{E001}\u{E000}b {{ HOST }}',
+			values,
+			ios
+		);
+
+		expect(config).toBe('description a\u{E000}\u{E001}\u{E000}b sw-01');
+		expect(warnings.map(({ message }) => message)).toContain(
+			'Contains Non-ASCII character `\u{E000}`'
+		);
+	});
+
+	it('keeps a stray quote inside its own expression', () => {
+		const template = "description {{ DESC | default('none) }} on {{ PORT | default('Gi0/1') }}";
+
+		expect(renderConfig(template, new Map([['DESC', 'uplink']]), ios).config).toBe(
+			'description uplink on Gi0/1'
+		);
+	});
+
+	it('reads no value or condition for a name that starts with a digit', () => {
+		const template = 'x {{ 10 }}\n{% if 10 %}\ny\n{% endif %}\nz {{ X\u{E000} }}';
+		const { config, warnings } = renderConfig(template, new Map([['10', 'ten']]), ios);
+
+		expect(config).toBe(template);
+		expect(warnings.map(({ line }) => line)).toEqual([0, 1, 3, 4, 4]);
+	});
+
 	it('copies an unfilled expression unchanged', () => {
 		expect(renderConfig('ntp server {{ NTP | trim }}\nx {{ HOST ! }}', values, ios).config).toBe(
 			'ntp server {{ NTP | trim }}\nx {{ HOST ! }}'

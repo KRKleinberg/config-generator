@@ -6,6 +6,7 @@ import {
 	parseExpression,
 	simplifyExpression
 } from './expression.ts';
+import { everyMatch } from './text.ts';
 
 const values = new Map([
 	['HOST', 'sw-01'],
@@ -19,6 +20,43 @@ const values = new Map([
 describe('EXPRESSION_RE', () => {
 	it('gives the same answer on every call', () => {
 		expect([EXPRESSION_RE.test('{{ A }}'), EXPRESSION_RE.test('{{ A }}')]).toEqual([true, true]);
+	});
+
+	it('reads quoted filter arguments whole, so a }} in them does not end the expression', () => {
+		expect(EXPRESSION_RE.exec("x {{ A | default('}} y') }} z")?.[1]).toBe(" A | default('}} y') ");
+		expect(EXPRESSION_RE.exec('{{ A | default("a\\"}}") }}')?.[1]).toBe(' A | default("a\\"}}") ');
+		expect(EXPRESSION_RE.exec("{{ A | replace('}}', ', ') }}")?.[1]).toBe(
+			" A | replace('}}', ', ') "
+		);
+	});
+
+	it('reads a quote outside a filter argument as a character', () => {
+		const all = (text: string) =>
+			[...text.matchAll(everyMatch(EXPRESSION_RE))].map(([match]) => match);
+
+		expect(EXPRESSION_RE.exec('{{ A | default("x) }} y')?.[1]).toBe(' A | default("x) ');
+		expect(EXPRESSION_RE.exec("{{ A }} it's {{ B }}")?.[1]).toBe(' A ');
+		expect(all("x {{ A | default('none) }} on {{ B | default('Gi0/1') }}")).toEqual([
+			"{{ A | default('none) }}",
+			"{{ B | default('Gi0/1') }}"
+		]);
+		expect(all("{{ it's }} and {{ B | default('y') }}")).toEqual([
+			"{{ it's }}",
+			"{{ B | default('y') }}"
+		]);
+		expect(all('{{ A | default("C:\\") }}')).toEqual(['{{ A | default("C:\\") }}']);
+	});
+
+	it('passes over a long line of unclosed expressions quickly', () => {
+		const line = "{{ ('".repeat(4000);
+		const started = performance.now();
+		expect(line.match(everyMatch(EXPRESSION_RE))).toBeNull();
+		expect(performance.now() - started).toBeLessThan(250);
+	});
+
+	it('never reads across a line break', () => {
+		expect(EXPRESSION_RE.exec('{{ A\u2028B }} {{ C }}')?.[1]).toBe(' C ');
+		expect(EXPRESSION_RE.exec("{{ A | default('x\ny') }} {{ C }}")?.[1]).toBe(' C ');
 	});
 });
 
@@ -41,8 +79,18 @@ describe('parseExpression', () => {
 		expect(parseExpression(`HOST | default('x")`).malformed).toEqual([`default('x")`]);
 	});
 
-	it('keeps a pipe inside a quoted argument', () => {
+	it('keeps a pipe inside quoted arguments', () => {
 		expect(parseExpression("[A, B] | join(' | ')").filters).toEqual([{ name: 'join', arg: ' | ' }]);
+		expect(parseExpression("A | replace('a|b', 'c')").malformed).toEqual(["replace('a|b', 'c')"]);
+	});
+
+	it('splits at a pipe after a quote that is not a whole argument', () => {
+		expect(parseExpression("A | default('x | upper")).toEqual({
+			base: 'A',
+			members: null,
+			filters: [{ name: 'upper', arg: null }],
+			malformed: ["default('x"]
+		});
 	});
 
 	it('reads backslash escapes in a quoted argument', () => {
@@ -64,6 +112,17 @@ describe('evaluateExpression', () => {
 	it('treats a missing or blank value as unfilled', () => {
 		expect(evaluateExpression('MISSING', values).filled).toBe(false);
 		expect(evaluateExpression('BLANK', values).filled).toBe(false);
+	});
+
+	it('gives no value to a name that starts with a digit', () => {
+		const numbered = new Map([
+			['10', 'ten'],
+			['1A', 'one'],
+			['A1', 'a']
+		]);
+
+		expect(evaluateExpression('10', numbered)).toEqual({ text: '', filled: false });
+		expect(evaluateExpression('[10, 1A, A1] | join', numbered).text).toBe('a');
 	});
 
 	it('applies filters left to right', () => {
@@ -96,6 +155,12 @@ describe('expressionVariables', () => {
 		expect(expressionVariables("HOST | default('x')")).toEqual(['HOST']);
 		expect(expressionVariables('[A, B] | join')).toEqual(['A', 'B']);
 		expect(expressionVariables('not a var')).toEqual([]);
+	});
+
+	it('reads a name that starts with a digit as no variable, as Jinja does', () => {
+		expect(expressionVariables('10')).toEqual([]);
+		expect(expressionVariables('10G_UPLINK | upper')).toEqual([]);
+		expect(expressionVariables('[_A, 1B, A1]')).toEqual(['_A', 'A1']);
 	});
 });
 
