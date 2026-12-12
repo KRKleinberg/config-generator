@@ -33,7 +33,7 @@ export interface Dialect {
 
 const iosBanner: BannerGrammar = {
 	start:
-		/^\s*(?:banner\s+[\w-]+|vacant-message|refuse-message|aaa\s+authentication\s+(?:banner|fail-message))\s+(\S)/,
+		/^\s*(?:banner\s+[\w-]+|vacant-message|refuse-message|aaa\s+authentication\s+(?:banner|fail-message))\s+(\S)/i,
 	delimiter: null
 };
 

@@ -1,0 +1,10 @@
+hostname {{ HOSTNAME }} ! dropped
+BANNER MOTD ^
+  Authorized access only ! kept
+  !NOTE: kept as banner text
+^
+Banner Login #Welcome ! kept#
+line vty 0 4
+ Vacant-Message %
+  Idle ! kept
+ %
