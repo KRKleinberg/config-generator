@@ -39,4 +39,5 @@ jobs:
           pnpm run build
           cd dist && sha256sum --check "$RUNNER_TEMP/SHA256SUMS" && cat SHA256SUMS
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm run test:e2e
+      # Tests the build checked above; test:e2e would build it again.
+      - run: pnpm exec playwright test
