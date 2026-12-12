@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVarsFile } from './vars.ts';
+import { inlineList, parseVarsFile } from './vars.ts';
 
 const description = (text: string): string | undefined =>
 	parseVarsFile(`[A]\ndescription = ${text}\n`).entries.get('A')?.settings.get('description')
@@ -41,6 +41,75 @@ describe('parseVarsFile', () => {
 		expect(description("Installed in '26 # note")).toBe("Installed in '26");
 		expect(description("Users' VLAN # note")).toBe("Users' VLAN");
 		expect(description('24" rack # note')).toBe('24" rack');
+	});
+
+	it('keeps # and commas inside a quoted list item', () => {
+		const { entries, issues } = parseVarsFile(
+			'[A]\nchoices = ["Gi1/0/1 # uplink", \'a, b\', c] # note\nregex = [\'"]x # note\n'
+		);
+		const settings = entries.get('A')?.settings;
+		expect(issues).toEqual([]);
+		expect(inlineList(settings?.get('choices')?.value ?? '')).toEqual([
+			'Gi1/0/1 # uplink',
+			'a, b',
+			'c'
+		]);
+		expect(settings?.get('regex')?.value).toBe('[\'"]x');
+	});
+
+	it('keeps quotes of the same kind inside a quoted item', () => {
+		const { entries, issues } = parseVarsFile(
+			'[A]\nchoices = ["19" rack # top", "a" "b", "c\', d]\nrequires = [\'B", "C" d, "E"]\n'
+		);
+		const settings = entries.get('A')?.settings;
+		expect(inlineList(settings?.get('choices')?.value ?? '')).toEqual([
+			'19" rack # top',
+			'a" "b',
+			'"c\'',
+			'd'
+		]);
+		expect(inlineList(settings?.get('requires')?.value ?? '')).toEqual(['\'B"', '"C" d', 'E']);
+		expect(issues).toEqual([
+			{ line: 2, severity: 'warning', message: "Unbalanced quotes in `choices` for 'A'" },
+			{ line: 3, severity: 'warning', message: "Unbalanced quotes in `requires` for 'A'" }
+		]);
+	});
+
+	it('reads a quote that does not end its list item as text', () => {
+		const { entries, issues } = parseVarsFile(
+			'[A]\nchoices = [\'90s, \'til] # note\nrequires = [B, "C] # x\n[B]\nchoices = ["a", "b"]#x\n'
+		);
+		const settings = entries.get('A')?.settings;
+		expect(inlineList(settings?.get('choices')?.value ?? '')).toEqual(["'90s", "'til"]);
+		expect(inlineList(settings?.get('requires')?.value ?? '')).toEqual(['B', '"C']);
+		expect(issues).toEqual([
+			{ line: 3, severity: 'warning', message: "Unbalanced quotes in `requires` for 'A'" }
+		]);
+	});
+
+	it('warns when a comment cuts a quoted phrase short', () => {
+		const { entries, issues } = parseVarsFile(
+			'[A]\ndescription = say "a # b" here\nplaceholder = 24" rack # note\nerror = Don\'t # it\'s\n' +
+				"default = 'Don't # it'\n" +
+				'regex = ^[^"]+$ # no "quotes"\ncategory = 12" monitor # 24" rack\n' +
+				"group = the '90s # the '80s\nchoices = [say 'don't # x' now, b]\n"
+		);
+		expect(entries.get('A')?.settings.get('description')?.value).toBe('say "a');
+		expect(issues).toEqual([
+			{
+				line: 2,
+				severity: 'warning',
+				message:
+					"Comment starts inside quotes in `description` for 'A'; quote the whole value to keep the #"
+			},
+			{ line: 5, severity: 'warning', message: "Unbalanced quotes in `default` for 'A'" },
+			{
+				line: 9,
+				severity: 'warning',
+				message:
+					"Comment starts inside quotes in `choices` for 'A'; quote the whole item to keep the #"
+			}
+		]);
 	});
 
 	it('reports lines it cannot read', () => {
