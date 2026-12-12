@@ -99,8 +99,8 @@ export function resize(start: number, delta: number, min: number, max: number): 
 
 /**
  * Side bar widths after dragging `sideBar` by `delta`, null for a collapsed one. Once the config is
- * at its minimum width, a docked side bar on the other side gives way down to its own minimum, and
- * collapses when pushed past half of it.
+ * at its minimum width, a docked side bar on the other side gives way down to its own minimum. It
+ * collapses when pushed past half of it, or when the dragged side bar has no room for its minimum.
  */
 export function resizeSideBar(
 	sideBar: SideBar,
@@ -124,7 +124,7 @@ export function resizeSideBar(
 	const otherMin = minimumSizes[other];
 	if (otherSize >= otherMin) {
 		result[other] = otherSize;
-	} else if (otherSize >= otherMin / 2) {
+	} else if (otherSize >= otherMin / 2 && shared - otherMin >= minimumSizes[sideBar]) {
 		result[sideBar] = shared - otherMin;
 		result[other] = otherMin;
 	} else {
