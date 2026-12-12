@@ -725,6 +725,8 @@ test('field values are checked exactly as in the legacy tool', async ({ page }) 
 	}).toEqual(expected);
 });
 
+// Quoted list items keep their commas, and a quote that doesn't wrap an item stays, on purpose;
+// see vars.test.ts.
 const definitionFiles = [
 	...varsFiles,
 	[
@@ -773,7 +775,8 @@ const definitionFiles = [
 	'[A]\ntype = int\ndefault = x\nregex = ^\\d$\n[B]\ntype = int\nrange = 1-9\ndefault = 10\n[C]\nrequires = []\nchoices = []\ndefault = x\n[D]\nrequired =\nsecret =\n[E]\ngroup = g\ndefault = 1\ngroup = h\n[F]\ngroup =\n',
 	"[J]\nregex = '(^[)]a$)'\n[K]\nregex = '(^\\)a$)'\n[L]\nrequired = ' false '\n[M]\ntype = ip\nerror = x\n[N]\nchoices = [a, b]\ntype = ip\n[O]\ntype = int\nrange = 1-9\ndefault = x\n[P]\nrequires = ' B '\n",
 	'[A]\ncategory = One\n[B]\n[C]\ncategory = Two\n[D]\ncategory = One\n[E]\ncategory = Two\n[F]\ncategory = Two\n',
-	'[A]\ngroup = g\nrequires = [A, B, Z]\n[B]\ngroup = g\n[C]\ngroup = h\nrequires = C\n[D]\ngroup = 1\n[E]\ngroup = i\n[E]\ngroup = j\n'
+	'[A]\ngroup = g\nrequires = [A, B, Z]\n[B]\ngroup = g\n[C]\ngroup = h\nrequires = C\n[D]\ngroup = 1\n[E]\ngroup = i\n[E]\ngroup = j\n',
+	"[A]\nchoices = [ \"x\" , 'y z', it's ] # note\nrequires = ['B'] # C\n[B]\n"
 ];
 
 test('vars files are checked exactly as in the legacy tool', async ({ page }) => {
