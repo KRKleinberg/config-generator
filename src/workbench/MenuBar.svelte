@@ -8,6 +8,9 @@
 	const titles: HTMLElement[] = $state([]);
 	const popups: HTMLElement[] = $state([]);
 	let open = $state<number | null>(null);
+	// The open menu sits under its title, joined to it as a tab, unless it had to flip to fit.
+	let joined = $state(false);
+	let titleWidth = $state(0);
 	// The title that Tab and the arrow keys reach.
 	let current = $state(0);
 	// Focus is on a title or in a menu.
@@ -45,11 +48,22 @@
 		if (previous !== index) popup.showPopover({ source: title });
 		open = index;
 		current = index;
+		measure();
 		const elements = elementsOf(index);
 		const target = focus === 'menu' ? popup : focus === 'first' ? elements[0] : elements.at(-1);
 		target?.focus();
 		// Focus moves first, so hiding the other menu doesn't send it back where that menu opened from.
 		if (previous !== null && previous !== index) popups[previous]?.hidePopover();
+	}
+
+	function measure() {
+		const popup = open === null ? undefined : popups[open];
+		const title = open === null ? undefined : titles[open];
+		if (!popup || !title) return;
+		const box = title.getBoundingClientRect();
+		titleWidth = box.width;
+		// Only exactly under the title, up to layout rounding, or the edges would jog.
+		joined = Math.abs(popup.getBoundingClientRect().left - box.left) < 0.01;
 	}
 
 	function hide() {
@@ -282,6 +296,7 @@
 	onkeyup={onWindowKeyUp}
 	onpointerdown={onWindowPointerDown}
 	oncontextmenu={onWindowContextMenu}
+	onresize={measure}
 	onblur={() => {
 		altHeld = false;
 		altAlone = false;
@@ -308,6 +323,7 @@
 			<button
 				type="button"
 				class="title"
+				class:joined={open === index && joined}
 				role="menuitem"
 				id="menu-title-{index}"
 				aria-haspopup="menu"
@@ -329,6 +345,8 @@
 			</button>
 			<div
 				class="menu"
+				class:joined={open === index && joined}
+				style:--title-width="{titleWidth}px"
 				role="menu"
 				aria-labelledby="menu-title-{index}"
 				tabindex="-1"
@@ -387,6 +405,7 @@
 	}
 
 	.title {
+		position: relative;
 		display: grid;
 		place-items: center;
 		height: 22px;
@@ -398,9 +417,40 @@
 		border-radius: var(--radius-control);
 	}
 
-	.title:hover,
-	.title[aria-expanded='true'] {
+	.title:not(.joined):is(:hover, [aria-expanded='true']) {
 		background: var(--color-hover);
+	}
+
+	/* Outlined on three sides, with the right edge curving into the menu's top edge. */
+	.title.joined::before,
+	.title.joined::after {
+		position: absolute;
+		pointer-events: none;
+		content: '';
+		border: 0 solid var(--color-raised-line);
+	}
+
+	/* Mask layers only need to be opaque. The left edge runs 2px down, over the menu's open top edge
+	   and into its left edge. Pieces overlap by 1px, so no seam shows where a join falls between
+	   device pixels. */
+	.title.joined::before {
+		inset: 0 0 -2px;
+		border-width: 1px 1px 0;
+		border-radius: var(--radius-control) var(--radius-control) 0 0;
+		mask:
+			linear-gradient(currentColor 0 0) top / 100% calc(100% - var(--radius-control) - 1px)
+				no-repeat,
+			linear-gradient(currentColor 0 0) bottom left / calc(100% - 1px)
+				calc(var(--radius-control) + 2px) no-repeat;
+	}
+
+	.title.joined::after {
+		bottom: -1px;
+		left: calc(100% - 1px);
+		width: calc(var(--radius-control) + 1px);
+		height: calc(var(--radius-control) + 1px);
+		border-width: 0 0 1px 1px;
+		border-bottom-left-radius: calc(var(--radius-control) + 1px);
 	}
 
 	/* Trimmed to the capitals, so text sits in the middle of its box whatever the font. */
@@ -428,9 +478,23 @@
 		margin: 0;
 		padding: 4px 0;
 		color: var(--color-text);
-		background: var(--color-surface);
-		border: 0;
+		background: var(--color-surface-glass);
+		backdrop-filter: var(--glass-filter);
+		border: 1px solid var(--color-raised-line);
 		border-radius: var(--radius-card);
+	}
+
+	/* Open along the top edge under the title, up to where the title's curve meets it. */
+	.menu.joined {
+		border-top-left-radius: 0;
+		mask:
+			linear-gradient(currentColor 0 0) 0 1px / 100% 100% no-repeat,
+			linear-gradient(
+					to right,
+					transparent calc(var(--title-width) + var(--radius-control) - 1px),
+					currentColor 0
+				)
+				top / 100% 1px no-repeat;
 	}
 
 	.menu:focus {
@@ -450,6 +514,11 @@
 	.item:focus {
 		background: var(--color-hover);
 		outline: none;
+	}
+
+	/* Muted text could fade into the highlight over bright content under the glass. */
+	.item:focus .keys {
+		color: var(--color-text);
 	}
 
 	/* Centered in the room left of the label. */
