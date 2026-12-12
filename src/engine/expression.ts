@@ -43,7 +43,7 @@ function splitOnPipe(chain: string): string[] {
 		}
 		current += ch;
 	}
-	if (current.trim()) parts.push(current);
+	parts.push(current);
 	return parts;
 }
 

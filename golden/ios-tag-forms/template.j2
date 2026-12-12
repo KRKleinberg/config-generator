@@ -1,0 +1,15 @@
+hostname {{ HOSTNAME | upper | }}
+!
+interface GigabitEthernet1/0/1
+{% if -VOICE_VLAN %}
+ switchport voice vlan {{ VOICE_VLAN }}
+{% endif %}
+{% if DATA_VLAN %}
+ switchport access vlan {{ DATA_VLAN }}
+{% else if VOICE_VLAN %}
+ switchport access vlan 1
+{% endif %}
+!
+{%- if UPLINK -%}
+interface {{ UPLINK }}
+{%- endif -%}

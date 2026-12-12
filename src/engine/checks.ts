@@ -3,8 +3,11 @@ import { stripComments } from './template.ts';
 
 const UNSUPPORTED_TAG_RE = /\{%\s*(?!if\b|else\b|endif\b)([\w-]+)\b/g;
 const IF_TAG_RE = /\{%\s*if\b([\s\S]*?)%\}/g;
-// Only VAR or not VAR evaluates.
-const CONDITION_RE = /^\s+(?:not\s+)?[\w.-]+\s*$/;
+// Only VAR or not VAR evaluates, with VAR a variable name.
+const CONDITION_RE = /^\s+(?:not\s+)?\w[\w.-]*\s*$/;
+// A {% that never closes stops at the next {%, so it can't swallow the tags after it.
+const TAG_RE = /\{%(?:(?!\{%)[\s\S])*?%\}/g;
+const BARE_TAG_RE = /^\{%\s*(?:else|endif)\s*%\}$/;
 const LOGIC_TAG_RE = /\{%\s*(if|else|endif)\b[\s\S]*?%\}/g;
 
 export function templateIssues(template: string): string[] {
@@ -32,6 +35,12 @@ export function templateIssues(template: string): string[] {
 	if (/\{\{|\}\}/.test(text.replace(EXPRESSION_RE, ''))) issues.add('`{{ }}` split across lines');
 	for (const [, condition = ''] of text.matchAll(IF_TAG_RE)) {
 		if (!CONDITION_RE.test(condition)) issues.add(`Unsupported condition \`{% if${condition}%}\``);
+	}
+	// Render copies a tag it can't resolve into the config as written. If tags and unknown
+	// keywords have their own messages above.
+	for (const [tag] of text.matchAll(TAG_RE)) {
+		if (/^\{%\s*if\b/.test(tag) || tag.match(UNSUPPORTED_TAG_RE) || BARE_TAG_RE.test(tag)) continue;
+		issues.add(`Unsupported tag \`${tag.replace(/\s*\n\s*/g, ' ')}\``);
 	}
 	// Tags pair up as written, so the message names the one left over.
 	const open: { tag: string; hasElse: boolean }[] = [];
