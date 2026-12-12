@@ -41,7 +41,9 @@ export interface VarsFile {
 	readonly issues: readonly VarsIssue[];
 }
 
-const HEADER_RE = /^\s*\[\s*(.+?)\s*\]\s*$/;
+// Trimmed after matching, so no two quantifiers compete for the same spaces.
+const HEADER_RE = /^\s*\[(.*)\]\s*$/s;
+const LINE_BREAK_RE = /[\n\r\u2028\u2029]/;
 const SETTING_RE = /^\s*(\w+)\s*=\s*(.*)$/;
 
 function isVarsKey(key: string): key is VarsKey {
@@ -89,8 +91,11 @@ export function parseVarsFile(text: string): VarsFile {
 		const line = index + 1;
 		const content = withoutComment(raw).trimEnd();
 		if (content.trim() === '') continue;
-		const [, name] = HEADER_RE.exec(content) ?? [];
-		if (name !== undefined) {
+		const inside = HEADER_RE.exec(content)?.[1] ?? '';
+		// Spaces alone still make a header, named by the last one so it is reported as invalid. A line
+		// break may pad a name but never be part of one.
+		const name = inside.trim() || inside.split(LINE_BREAK_RE).join('').slice(-1);
+		if (name !== '' && !LINE_BREAK_RE.test(name)) {
 			if (!VAR_NAME_RE.test(name)) {
 				report(
 					line,
