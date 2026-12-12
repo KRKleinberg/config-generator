@@ -154,6 +154,27 @@ describe('renderConfig', () => {
 		);
 	});
 
+	it('checks the length of a Junos description', () => {
+		const junos = compileSyntax(dialects.junos, defaultOutputSettings);
+		const warnings = (template: string) => renderConfig(template, new Map(), junos).warnings;
+		const long = [{ line: 0, message: 'Description exceeds 255 characters' }];
+		expect(warnings(`set interfaces ge-0/0/0 description "${'x'.repeat(256)}"`)).toEqual(long);
+		expect(warnings(`set interfaces ge-0/0/0 description ${'x'.repeat(256)}`)).toEqual(long);
+		expect(warnings(`description "${'x'.repeat(256)}";`)).toEqual(long);
+		expect(warnings(`description "say \\"hi\\" ${'x'.repeat(256)}";`)).toEqual(long);
+		expect(warnings(`description "${'x'.repeat(256)}" ; # note`)).toEqual(long);
+		expect(
+			warnings(`set interfaces ge-0/0/0 description "say \\"hi\\" ${'x'.repeat(256)}" # note`)
+		).toEqual(long);
+		expect(warnings(`set firewall policy "allow web" description "${'x'.repeat(256)}"`)).toEqual(
+			long
+		);
+		expect(
+			warnings(`set interfaces ge-0/0/0 description description of ${'x'.repeat(250)}`)
+		).toEqual(long);
+		expect(warnings(`set interfaces ge-0/0/0 description "${'x'.repeat(255)}"`)).toEqual([]);
+	});
+
 	it('keeps a banner delimited by a digit open past its values', () => {
 		const site = new Map([['SITE', 'Lab']]);
 		const template = 'banner motd 0\nWelcome to {{ SITE }}\n  text ! kept\n0\nend ! cut';
