@@ -525,9 +525,6 @@ test('template checks match the legacy tool', async ({ page }) => {
 
 const goldenDir = path.resolve(import.meta.dirname, '../golden');
 const detectTemplates = [
-	...readdirSync(goldenDir).map((name) =>
-		readFileSync(path.join(goldenDir, name, 'template.j2'), 'utf8')
-	),
 	'',
 	'hostname sw-01\n',
 	'interface GigabitEthernet1/0/1\n',
@@ -558,13 +555,20 @@ const detectTemplates = [
 ];
 
 test('the platform is detected exactly as in the legacy tool', async ({ page }) => {
+	// The template of each golden case too; other entries in golden/ are ignored.
+	const templates = [
+		...readdirSync(goldenDir, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map(({ name }) => readFileSync(path.join(goldenDir, name, 'template.j2'), 'utf8')),
+		...detectTemplates
+	];
 	await page.goto(legacy);
 	const expected = await page.evaluate(
 		(input) => input.map((text) => detectDialect(text)),
-		detectTemplates
+		templates
 	);
 
-	expect(detectTemplates.map((text) => detectPlatform(text))).toEqual(expected);
+	expect(templates.map((text) => detectPlatform(text))).toEqual(expected);
 });
 
 const varsFiles = [
