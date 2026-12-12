@@ -21,9 +21,11 @@
 		parts,
 		resize,
 		resizeSideBar,
+		savedAfterDrag,
 		sizes,
 		toggleDefaultSize,
 		type Part,
+		type SavedSize,
 		type SideBar
 	} from './workbench/layout.ts';
 
@@ -40,7 +42,11 @@
 	let clicked = $state<Part | null>(null);
 	const partSizes = $state({ ...defaultSizes });
 	// Sizes a double-click on a sash goes back to from the default size.
-	const savedSizes = { ...defaultSizes };
+	const savedSizes: Record<Part, SavedSize> = {
+		primarySideBar: { size: defaultSizes.primarySideBar, cut: null },
+		secondarySideBar: { size: defaultSizes.secondarySideBar, cut: null },
+		panel: { size: defaultSizes.panel, cut: null }
+	};
 
 	// The layout a resize starts from.
 	interface Layout {
@@ -51,7 +57,7 @@
 		shown: Record<Part, boolean>;
 	}
 
-	let drag = $state.raw<{ part: Part; origin: number; from: Layout } | null>(null);
+	let drag = $state.raw<{ part: Part; origin: number; from: Layout; moved: number } | null>(null);
 
 	const docked = $derived(new Set(sideBars.filter((sideBar) => sideBar !== covering)));
 	const shown = $derived<Record<Part, boolean>>({
@@ -146,11 +152,15 @@
 		panelOpen = layout.panelOpen;
 	}
 
+	// A hidden part starts short by its frame, so once open its edge stays under the pointer.
+	function startSize(part: Part, from: Layout) {
+		return from.shown[part] ? from.sizes[part] : -frames[part];
+	}
+
 	// Counting from the start of the drag lets a part collapsed on the way reopen when it comes back.
 	function resizeBy(part: Part, delta: number, from: Layout) {
 		restore(from);
-		// A hidden part starts short by its frame, so once open its edge stays under the pointer.
-		const start = from.shown[part] ? from.sizes[part] : -frames[part];
+		const start = startSize(part, from);
 		const result: Partial<Record<Part, number | null>> =
 			part === 'panel'
 				? { panel: resize(start, delta, minimumSizes.panel, maxPanelHeight(rowHeight)) }
@@ -174,7 +184,8 @@
 		drag = {
 			part,
 			origin: part === 'panel' ? event.clientY : event.clientX,
-			from: currentLayout()
+			from: currentLayout(),
+			moved: 0
 		};
 	}
 
@@ -189,6 +200,25 @@
 					? event.clientX - origin
 					: origin - event.clientX;
 		resizeBy(part, delta, from);
+		// How far the part got from where it started, which it may have come back to.
+		if (shown[part]) {
+			drag.moved = Math.max(drag.moved, Math.abs(partSizes[part] - startSize(part, from)));
+		}
+	}
+
+	function endResize() {
+		if (!drag) return;
+		const { part, moved } = drag;
+		if (shown[part]) {
+			savedSizes[part] = savedAfterDrag(
+				moved,
+				partSizes[part],
+				defaultSizes[part],
+				savedSizes[part],
+				largestSize(part)
+			);
+		}
+		drag = null;
 	}
 
 	// Grips on the sashes show while the pointer moves, and fade once it rests.
@@ -206,10 +236,20 @@
 		const { size, saved } = toggleDefaultSize(
 			partSizes[part],
 			defaultSizes[part],
-			savedSizes[part]
+			savedSizes[part],
+			largestSize(part)
 		);
 		savedSizes[part] = saved;
 		resizeBy(part, size - partSizes[part], currentLayout());
+	}
+
+	// The largest size a part can take while the config, and a docked side bar on the other side, keep
+	// their minimum size.
+	function largestSize(part: Part) {
+		if (part === 'panel') return maxPanelHeight(rowHeight);
+		const other = part === 'primarySideBar' ? 'secondarySideBar' : 'primarySideBar';
+		const max = maxSideBarWidth(part, rowWidth);
+		return docked.has(other) ? max - frames[other] - minimumSizes[other] : max;
 	}
 
 	interface Icon {
@@ -329,7 +369,7 @@
 			hidden={!resizable(part)}
 			onpointerdown={(event) => startResize(event, part)}
 			onpointermove={moveResize}
-			onlostpointercapture={() => (drag = null)}
+			onlostpointercapture={endResize}
 			ondblclick={() => toggleSize(part)}
 		></div>
 	{/snippet}

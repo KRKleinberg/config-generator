@@ -136,15 +136,47 @@ export function resizeSideBar(
 // How close to the default size counts as being at it.
 const nearDefault = 4;
 
+/** The size a double-click goes back to, and the smaller size it went to when that one didn't fit. */
+export interface SavedSize {
+	readonly size: number;
+	readonly cut: number | null;
+}
+
 /**
  * What a double-click does to a part's size: away from the default it goes to the default and
  * saves the user's size; at the default it goes back to the saved size, which starts as the default.
+ * Neither goes past `max`: a larger default counts as `max`, and a larger saved size is cut to it
+ * but kept for as long as the part stays at the cut size, unless it is near the default.
  */
 export function toggleDefaultSize(
 	size: number,
 	defaultSize: number,
-	saved: number
-): { size: number; saved: number } {
-	if (Math.abs(size - defaultSize) > nearDefault) return { size: defaultSize, saved: size };
-	return { size: saved, saved };
+	saved: SavedSize,
+	max: number
+): { size: number; saved: SavedSize } {
+	const target = Math.min(defaultSize, max);
+	if (Math.abs(size - target) > nearDefault) {
+		return { size: target, saved: size === saved.cut ? saved : { size, cut: null } };
+	}
+	const back = Math.min(saved.size, max);
+	// A saved size near the default is no size of the user's, so a cut to it keeps nothing.
+	const kept = Math.abs(saved.size - defaultSize) > nearDefault;
+	return { size: back, saved: { size: saved.size, cut: kept && back < saved.size ? back : null } };
+}
+
+/**
+ * The saved size after a drag that took the part as far as `moved` from its size at the start and
+ * left it at `to`. Where the largest size that fits is well short of the default, a part dragged to
+ * it would read as being at the default, so that size becomes the saved one.
+ */
+export function savedAfterDrag(
+	moved: number,
+	to: number,
+	defaultSize: number,
+	saved: SavedSize,
+	max: number
+): SavedSize {
+	const target = Math.min(defaultSize, max);
+	const atTarget = defaultSize - target > nearDefault && Math.abs(to - target) <= nearDefault;
+	return atTarget && moved > nearDefault ? { size: to, cut: null } : saved;
 }
