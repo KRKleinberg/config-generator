@@ -79,6 +79,81 @@ describe('renderConfig', () => {
 		});
 	});
 
+	it('reads a banner whose opener takes its name or delimiter from a value', () => {
+		const banner = new Map([
+			['KIND', 'motd'],
+			['DELIMITER', '^C']
+		]);
+		const text = '\n  Hi ! there !NOTE: x\n';
+		expect(
+			renderConfig(`banner motd {{ DELIMITER }}${text}{{ DELIMITER }}\nend ! cut`, banner, ios)
+		).toEqual({ config: 'banner motd ^C\n  Hi ! there !NOTE: x\n^C\nend', warnings: [] });
+		expect(renderConfig(`banner {{ KIND }} ^C${text}^C\nend ! cut`, banner, ios).config).toBe(
+			'banner motd ^C\n  Hi ! there !NOTE: x\n^C\nend'
+		);
+		const eos = compileSyntax(dialects.eos, defaultOutputSettings);
+		expect(renderConfig(`banner {{ KIND }}${text}EOF\nend ! cut`, banner, eos).config).toBe(
+			'banner motd\n  Hi ! there !NOTE: x\nEOF\nend'
+		);
+	});
+
+	it('closes a banner where a value holds its delimiter again, when the delimiter is a value', () => {
+		const caret = new Map([['D', '^']]);
+		expect(
+			renderConfig('banner motd {{ D }}Hi !NOTE: x{{ D }}\nend ! cut', caret, ios).config
+		).toBe('banner motd ^Hi ^\nend');
+		expect(
+			renderConfig('banner motd {{ D }}\n  Hi ! x\n{{ D }} 100^\nend ! cut', caret, ios)
+		).toEqual({
+			config: 'banner motd ^\n  Hi ! x\n^ 100^\nend',
+			warnings: []
+		});
+		expect(renderConfig('banner motd {{ D }}\nHi', caret, ios).warnings).toEqual([
+			{ line: 0, message: 'Banner delimiter `^` never closes; every line after it is banner text' }
+		]);
+	});
+
+	it('keeps the rest of a banner value, and an unfilled one, as written', () => {
+		const opener = new Map([['D', '^ !NOTE: kept']]);
+		expect(renderConfig('banner motd {{ D }}\nHi ! there\n^\nend ! cut', opener, ios).config).toBe(
+			'banner motd ^ !NOTE: kept\nHi ! there\n^\nend'
+		);
+		expect(renderConfig('banner motd {{ D }}\nend ! cut', new Map(), ios).config).toBe(
+			'banner motd {{ D }}\nend'
+		);
+	});
+
+	it('never reads a delimiter value that is the comment leader as the start of a badge', () => {
+		const bang = new Map([['D', '!']]);
+		expect(
+			renderConfig(
+				'banner motd {{ D }}WARNING: authorized only\n  more text\n{{ D }}\nhostname h',
+				bang,
+				ios
+			).config
+		).toBe('banner motd !WARNING: authorized only\n  more text\n!\nhostname h');
+	});
+
+	it('reads a banner opener as the badge strip leaves it', () => {
+		const banner = new Map([
+			['D', '^'],
+			['KIND', 'login']
+		]);
+		expect(renderConfig('banner motd !NOTE: x\nbanner exec {{ D }}\ntext', banner, ios)).toEqual({
+			config: 'banner motd\nbanner exec ^\ntext',
+			warnings: [
+				{
+					line: 1,
+					message: 'Banner delimiter `^` never closes; every line after it is banner text'
+				}
+			]
+		});
+		const eos = compileSyntax(dialects.eos, { ...defaultOutputSettings, stripComments: false });
+		expect(renderConfig('banner {{ KIND }} !NOTE: x\n  Hi ! there\nEOF', banner, eos).config).toBe(
+			'banner login\n  Hi ! there\nEOF'
+		);
+	});
+
 	it('keeps a banner delimited by a digit open past its values', () => {
 		const site = new Map([['SITE', 'Lab']]);
 		const template = 'banner motd 0\nWelcome to {{ SITE }}\n  text ! kept\n0\nend ! cut';

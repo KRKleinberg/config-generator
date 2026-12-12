@@ -1,0 +1,8 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-01",
+		"BANNER": "motd",
+		"DELIMITER": "^C"
+	}
+}
