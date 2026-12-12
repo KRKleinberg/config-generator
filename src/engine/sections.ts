@@ -156,8 +156,11 @@ export function sectionCards(syntax: Syntax, records: readonly SectionRecord[]):
 		const body = trimBlankEdges(recordLines(record).join('\n'));
 		const edited = record.override !== null;
 		if (name === null) {
-			// Setup gets a card so copying section by section can't skip it.
-			if (stripComments(body).replace(syntax.badge, '').trim()) {
+			// Setup gets a card so copying section by section can't skip it. A line of badges alone is a
+			// comment line, so stripping comments drops it too.
+			const shown = stripComments(body);
+			const dropsBadges = syntax.stripsBadges || syntax.stripsComments;
+			if ((dropsBadges ? shown.replace(syntax.badge, '') : shown).trim()) {
 				cards.push({ id, name: 'Setup', important: false, body, edited, setup: true });
 			}
 			continue;
