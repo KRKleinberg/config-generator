@@ -19,7 +19,7 @@ for (const file of ['config-generator.html', 'config-generator-readable.html']) 
 		await page.goto(app);
 
 		await expect(page.getByRole('heading', { name: 'Config Generator' })).toBeVisible();
-		await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+		await expect(page.locator('head > meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
 			'content',
 			/^default-src 'none';.*require-trusted-types-for 'script'/
 		);
