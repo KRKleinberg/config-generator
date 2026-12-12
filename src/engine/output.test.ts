@@ -85,6 +85,14 @@ describe('cleanFormatting', () => {
 	it("keeps Generic's first indentation", () => {
 		expect(cleanFormatting(generic, '\n  a  \n')).toBe('  a');
 	});
+
+	it('keeps the first indentation when indentation is sent', () => {
+		const indented = { ...defaultOutputSettings, stripIndent: false };
+		for (const id of ['ios', 'nxos', 'eos', 'junos'] as const) {
+			const syntax = compileSyntax(dialects[id], indented);
+			expect(cleanFormatting(syntax, '\n \n  a  \n b\n\n'), id).toBe('  a\n b');
+		}
+	});
 });
 
 describe('stripBadges', () => {
