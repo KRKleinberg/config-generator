@@ -106,6 +106,14 @@ describe('resizeSideBar', () => {
 		expect(open(100)).toEqual({ primarySideBar: 200, secondarySideBar: 280 });
 	});
 
+	it('collapses the other side bar when the dragged one has no room for its minimum', () => {
+		const hidden = { ...defaultSizes, primarySideBar: 0 };
+		const open = (delta: number) =>
+			resizeSideBar('primarySideBar', delta, hidden, new Set(['secondarySideBar']), 900);
+		expect(open(100)).toEqual({ primarySideBar: 200, secondarySideBar: null });
+		expect(open(250)).toEqual({ primarySideBar: 250, secondarySideBar: null });
+	});
+
 	it('works the same from the secondary side bar', () => {
 		expect(resizeSideBar('secondarySideBar', 50, defaultSizes, both, bothFit)).toEqual({
 			primarySideBar: 230,

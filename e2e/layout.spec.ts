@@ -577,6 +577,22 @@ test.describe('resizing', () => {
 		await expect(primary.button).toHaveAttribute('aria-pressed', 'true');
 	});
 
+	test('a side bar dragged open closes the other when both cannot keep their minimum', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		await secondary.button.click();
+		await page.setViewportSize({ width: 900, height: size.height });
+		await expect(primary.part).toBeHidden();
+		expect(await width(secondary.part)).toBe(280);
+
+		await drag(page, await sash(page.getByRole('main'), 'left'), [{ x: 120 }, { x: 101 }]);
+		expect(await width(primary.part)).toBe(200);
+		await expect(secondary.part).toBeHidden();
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'false');
+	});
+
 	test('dragging the bottom edge of the config opens the hidden panel', async ({ page }) => {
 		const panel = page.getByRole('region', { name: 'Panel', exact: true });
 		await drag(page, await sash(page.getByRole('main'), 'bottom'), [{ y: -40 }]);
