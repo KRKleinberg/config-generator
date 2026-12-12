@@ -39,7 +39,12 @@
 	const elements: Partial<Record<Part, HTMLElement>> = $state({});
 	const tooltips: Partial<Record<Part, HTMLElement>> = $state({});
 	// A clicked button's tooltip stays hidden until the pointer or focus leaves the button.
-	let clicked = $state<Part | null>(null);
+	let clicked: Part | null = null;
+	// Focus that Tab didn't bring, such as focus a menu hands back, shows no tooltip until the
+	// pointer comes onto the button or focus leaves it.
+	let quietFocus: Part | null = null;
+	// Whether Tab is down: the one key that moves focus to a layout button on purpose.
+	let tabbing = false;
 	const partSizes = $state({ ...defaultSizes });
 	// Sizes a double-click on a sash goes back to from the default size.
 	const savedSizes: Record<Part, SavedSize> = {
@@ -345,6 +350,7 @@
 	function onkeydown(event: KeyboardEvent) {
 		// Autofill can send keydown events that aren't KeyboardEvents.
 		if (!(event instanceof KeyboardEvent)) return;
+		tabbing = event.key === 'Tab';
 		// Holding Enter or Space on a button clicks it once, as holding a shortcut runs it once.
 		const activates = event.key === 'Enter' || event.key === ' ';
 		if (event.repeat && activates && event.target instanceof HTMLButtonElement) {
@@ -357,7 +363,12 @@
 	}
 </script>
 
-<svelte:window onpointermove={showGrips} {onkeydown} />
+<svelte:window
+	onpointermove={showGrips}
+	{onkeydown}
+	onkeyup={() => (tabbing = false)}
+	onblur={() => (tabbing = false)}
+/>
 
 <div
 	class="workbench"
@@ -407,14 +418,21 @@
 					aria-label={label}
 					aria-pressed={shown[part]}
 					aria-keyshortcuts={ariaKeys(keys)}
-					interestfor={clicked === part ? null : `${part}-tooltip`}
+					interestfor="{part}-tooltip"
 					onclick={() => {
 						toggle(part);
 						clicked = part;
 						tooltips[part]?.hidePopover();
 					}}
+					onfocus={() => {
+						if (!tabbing) quietFocus = part;
+					}}
+					onpointerenter={() => (quietFocus = null)}
 					onpointerleave={() => (clicked = null)}
-					onblur={() => (clicked = null)}
+					onblur={() => {
+						clicked = null;
+						quietFocus = null;
+					}}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 						<rect x="1.5" y="1.5" width="13" height="13" rx="2" />
@@ -422,7 +440,15 @@
 						<path class="pane" d={pane} />
 					</svg>
 				</button>
-				<div id="{part}-tooltip" class="tooltip" popover="hint" bind:this={tooltips[part]}>
+				<div
+					id="{part}-tooltip"
+					class="tooltip"
+					popover="hint"
+					bind:this={tooltips[part]}
+					oninterest={(event) => {
+						if (clicked === part || quietFocus === part) event.preventDefault();
+					}}
+				>
 					Toggle {label} ({keyLabel(keys)})
 				</div>
 			{/each}
