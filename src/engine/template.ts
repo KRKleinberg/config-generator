@@ -1,7 +1,8 @@
 import { EXPRESSION_RE, expressionVariables, VAR_NAME_RE, type Values } from './expression.ts';
 
-const COMMENT_LINES_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)/gm;
-const COMMENT_RE = /\{#[\s\S]*?#\}/g;
+// One pass, so a comment ends at its first #} as in Jinja. A line of comments alone goes with its
+// newline, so it leaves no blank line.
+const COMMENT_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)|\{#[\s\S]*?#\}/gm;
 // Each tag can match only one way, or a long line of tags backtracks exponentially.
 const TAG_LINE_RE = /^[ \t]*((?:\{%\s*(?:if\s[^%\n]*(?:\n\s*)?|else\s*|endif\s*)%\}[ \t]*)+)$/gm;
 // Innermost blocks only: a branch holds no other tag, so nested blocks resolve inside out.
@@ -16,8 +17,7 @@ const VARIABLE_USE_RE = new RegExp(
 );
 
 export function stripComments(template: string): string {
-	// Whole-line comments go with their newline, so they leave no blank line.
-	return template.replace(COMMENT_LINES_RE, '').replace(COMMENT_RE, '');
+	return template.replace(COMMENT_RE, '');
 }
 
 export function templateVariables(template: string): string[] {

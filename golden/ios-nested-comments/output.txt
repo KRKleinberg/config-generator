@@ -1,0 +1,4 @@
+hostname sw-lab-08
+!
+interface GigabitEthernet1/0/1
+no shutdown

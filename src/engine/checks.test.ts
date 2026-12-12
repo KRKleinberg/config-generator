@@ -36,6 +36,7 @@ describe('templateIssues', () => {
 	});
 
 	it('flags unpaired comments, braces and tags', () => {
+		expect(templateIssues('a {# one\n{# two #}\nb #}\n')).toEqual(['Unpaired `{# #}` comment']);
 		expect(templateIssues('{# open\n{{ A }\n{% if A %}\n{% else %}\n{% else %}\n')).toEqual([
 			'Unpaired `{# #}` comment',
 			'Unbalanced `{{ }}`',
