@@ -90,4 +90,11 @@ describe('templateVariables', () => {
 			)
 		).toEqual(['C']);
 	});
+
+	it('finds a condition that follows a broken expression', () => {
+		expect(templateVariables('a {{ X } {% if VLAN %}b{% endif %} {{ Y }}\n{{ Z }}')).toEqual([
+			'VLAN',
+			'Z'
+		]);
+	});
 });
