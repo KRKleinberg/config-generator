@@ -837,6 +837,7 @@ const detectionTemplates = [
 	'{{ [HOST, A, HOST] | join }}',
 	'{# {{ OLD }} #}\n{{ NEW }}\n',
 	'{{ HOST }\n}}\n',
+	'a {{ X } {% if VLAN %}b{% endif %} {{ Y }}\n{{ Z }}\n',
 	'{% if .x %}{% if -y %}{% if not %}{% if not not %}',
 	'{{ 2 }}{{ 1 }}{{ HOST }}'
 ];

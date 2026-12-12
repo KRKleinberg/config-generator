@@ -10,22 +10,28 @@ const IF_ELSE_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
 const IF_RE =
 	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
-// Expressions and conditions in one pass, so names come out in the order they are first used.
-const VARIABLE_USE_RE = new RegExp(
-	String.raw`${EXPRESSION_RE.source}|\{%\s*if\s+(?:not\s+)?([\w.-]+)\s*%\}`,
-	'g'
-);
+const CONDITION_USE_RE = /\{%\s*if\s+(?:not\s+)?([\w.-]+)\s*%\}/g;
 
 export function stripComments(template: string): string {
 	return template.replace(COMMENT_RE, '');
 }
 
 export function templateVariables(template: string): string[] {
+	const text = stripComments(template);
+	// Separate scans, so a broken expression can't swallow a condition; names keep the order they
+	// are first used in.
+	const uses = [
+		...[...text.matchAll(EXPRESSION_RE)].map((match) => ({
+			at: match.index,
+			names: expressionVariables(match[1] ?? '')
+		})),
+		...[...text.matchAll(CONDITION_USE_RE)].map((match) => ({
+			at: match.index,
+			names: [match[1] ?? '']
+		}))
+	].sort((a, b) => a.at - b.at);
 	const names = new Set<string>();
-	for (const [, expression, condition = ''] of stripComments(template).matchAll(VARIABLE_USE_RE)) {
-		const used = expression === undefined ? [condition] : expressionVariables(expression);
-		for (const name of used) if (VAR_NAME_RE.test(name)) names.add(name);
-	}
+	for (const use of uses) for (const name of use.names) if (VAR_NAME_RE.test(name)) names.add(name);
 	return [...names];
 }
 
