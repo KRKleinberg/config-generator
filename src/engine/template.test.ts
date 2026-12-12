@@ -19,6 +19,12 @@ describe('stripComments', () => {
 	it('drops a comment spanning lines', () => {
 		expect(stripComments('a\n{# one\ntwo #}\nb')).toBe('a\nb');
 	});
+
+	it('ends a comment at its first #}, as Jinja does', () => {
+		expect(stripComments('a {# one\n{# two #}\nb #}\n')).toBe('a \nb #}\n');
+		expect(stripComments('{# a {# b #}\nc #}\n')).toBe('c #}\n');
+		expect(stripComments('{# a #} b #}\n')).toBe(' b #}\n');
+	});
 });
 
 describe('resolveConditionals', () => {

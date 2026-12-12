@@ -1,0 +1,5 @@
+hostname sw-lab-08
+!
+interface GigabitEthernet1/0/1
+description Uplink to core #}
+no shutdown
