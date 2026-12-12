@@ -81,6 +81,56 @@ describe('readSessionV1', () => {
 		});
 	});
 
+	it('names a template made in 1.x that was saved without a name', () => {
+		expect(read({ ...saved, templateFileName: '' }).session?.templateFileName).toBe(
+			'untitled.template.config'
+		);
+		expect(
+			read({ ...saved, templateFileName: '', templateSource: null }).session?.templateFileName
+		).toBe('');
+	});
+
+	it('reads loosely typed definitions', () => {
+		const fields = read({
+			...saved,
+			variableDefs: {
+				A: { choices: [10, 'x', true], secret: true, required: ' TRUE ', default: 10 },
+				B: { range: ['1', 5], required: 'false', secret: 'true' },
+				C: { range: '1-5', required: '' },
+				D: { range: [' 0.5', '+5', 'x'], required: 1, group: 1 },
+				E: { group: false, default: 0 },
+				F: { choices: [0, 1], default: 0, group: 0 }
+			}
+		}).session?.fields;
+
+		expect(fields?.get('A')).toMatchObject({
+			choices: ['10', 'x', 'true'],
+			secret: true,
+			required: true,
+			default: '10'
+		});
+		expect(fields?.get('B')).toMatchObject({ range: [1, 5], required: false, secret: true });
+		expect(fields?.get('C')).toMatchObject({ range: null, required: false });
+		expect(fields?.get('D')).toMatchObject({ range: [0.5, 5], required: true, group: '1' });
+		expect(fields?.get('E')).toMatchObject({ group: null, default: '' });
+		expect(fields?.get('F')).toMatchObject({ group: null, default: '0' });
+	});
+
+	it('rejects definition values 1.x could not use', () => {
+		for (const def of [
+			{ range: ['a', 5] },
+			{ range: [1] },
+			{ range: [1, ' '] },
+			{ secret: 'yes' },
+			{ choices: [null] },
+			{ choices: [['a']] }
+		]) {
+			expect(read({ ...saved, variableDefs: { A: def } }).error).toBe(
+				'Malformed definition for A in variableDefs'
+			);
+		}
+	});
+
 	it('loads nothing from a file it cannot use', () => {
 		expect(readSessionV1('{', counter())).toEqual({ session: null, error: 'Not valid JSON' });
 		expect(read({ ...saved, schemaVersion: 2 }).error).toBe('Unsupported session version: 2');
