@@ -132,6 +132,16 @@ describe('parseVarsFile', () => {
 		]);
 	});
 
+	it('warns about a name that starts with a digit, - or ., which no template can use', () => {
+		expect(
+			parseVarsFile('[10G_UPLINK]\n[-x]\n[.5]\n[_B]\n').issues.map(({ message }) => message)
+		).toEqual([
+			"Invalid variable name '10G_UPLINK' (must start with a letter or `_`)",
+			"Invalid variable name '-x' (must start with a letter or `_`)",
+			"Invalid variable name '.5' (must start with a letter or `_`)"
+		]);
+	});
+
 	it('reads a header to its last bracket, trimmed', () => {
 		const { entries, issues } = parseVarsFile('  [  A.b-c  ]  \n[a]b]\n[ ]\n[]\n');
 		expect([...entries.keys()]).toEqual(['A.b-c', 'a]b', ' ']);

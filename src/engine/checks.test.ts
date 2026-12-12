@@ -21,13 +21,14 @@ describe('templateIssues', () => {
 	it('flags unknown, malformed and empty filters', () => {
 		expect(
 			templateIssues(
-				'{{ HOST | uppr }}\n{{ HOST | default(none) }}\n{{ HOST || upper }}\n{{ HOST | upper | }}\n'
+				"{{ HOST | uppr }}\n{{ HOST | default(none) }}\n{{ HOST || upper }}\n{{ HOST | upper | }}\n{{ HOST | replace('a|b', 'c') }}\n"
 			)
 		).toEqual([
 			'Unsupported filter `uppr` in `{{ HOST | uppr }}`',
 			'Unsupported filter `default(none)` in `{{ HOST | default(none) }}`',
 			'Empty filter in `{{ HOST || upper }}`',
-			'Empty filter in `{{ HOST | upper | }}`'
+			'Empty filter in `{{ HOST | upper | }}`',
+			"Unsupported filter `replace('a|b', 'c')` in `{{ HOST | replace('a|b', 'c') }}`"
 		]);
 	});
 
@@ -46,6 +47,17 @@ describe('templateIssues', () => {
 		]);
 		expect(templateIssues('{% if -A %}\nx\n{% endif %}\n')).toEqual([
 			'Unsupported condition `{% if -A %}`'
+		]);
+		expect(templateIssues("{{ A | default('}}') }} {{ B | default('{{') }}")).toEqual([]);
+		expect(templateIssues('{{ 10G_UPLINK }}\n{% if 1A %}\nx\n{% endif %}\n')).toEqual([
+			'Invalid variable expression `{{ 10G_UPLINK }}`',
+			'Unsupported condition `{% if 1A %}`'
+		]);
+		expect(templateIssues("x {{ A | default('none) }} on {{ B | default('Gi0/1') }}")).toEqual([
+			"Unsupported filter `default('none)` in `{{ A | default('none) }}`"
+		]);
+		expect(templateIssues('{{ A | default("C:\\") }}')).toEqual([
+			'Unsupported filter `default("C:\\")` in `{{ A | default("C:\\") }}`'
 		]);
 	});
 
@@ -78,6 +90,10 @@ describe('templateIssues', () => {
 			'`{{ }}` split across lines',
 			'`{% else %}` without a matching `{% if %}`',
 			'`{% if A %}` without a matching `{% endif %}`'
+		]);
+		expect(templateIssues('{{ {{ A }}\n')).toEqual([
+			'Unbalanced `{{ }}`',
+			'Invalid variable expression `{{ {{ A }}`'
 		]);
 	});
 });

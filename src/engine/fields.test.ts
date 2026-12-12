@@ -199,6 +199,14 @@ describe('buildFields', () => {
 		]);
 	});
 
+	it('gives no field to an invalid name, since no template can use it', () => {
+		const { fields, issues } = readVarsFile(
+			'[10G_UPLINK]\ntype = vlan\ndefault = 5000\n[bad name]\n[A]\n'
+		);
+		expect([...fields.keys()]).toEqual(['A']);
+		expect(issues.map(({ line }) => line)).toEqual([1, 3, 4]);
+	});
+
 	it('skips a definition that a repeated name replaces', () => {
 		expect(build('[A]\ntype = ip\n[A]\ntype = int\n').issues).toEqual([]);
 	});
@@ -280,6 +288,12 @@ describe('withTemplateFields', () => {
 		const form = withTemplateFields(new Map(), '{{ HOST }}{% if B %}{{ A }}{% endif %}{% if C %}');
 
 		expect([...form.keys()]).toEqual(['HOST', 'B', 'A', 'C']);
+	});
+
+	it('detects no field from a name that starts with a digit', () => {
+		const template = '{{ 2 }}{{ HOST }}{% if 1A %}{{ 10G_UPLINK }}';
+
+		expect([...withTemplateFields(new Map(), template).keys()]).toEqual(['HOST']);
 	});
 
 	it('makes every variable a required field without a vars file', () => {

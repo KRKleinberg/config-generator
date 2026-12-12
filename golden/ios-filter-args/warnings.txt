@@ -1,0 +1,1 @@
+3: Unrendered template syntax; the device will reject it

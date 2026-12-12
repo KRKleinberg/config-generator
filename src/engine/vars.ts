@@ -193,7 +193,9 @@ export function parseVarsFile(text: string): VarsFile {
 				report(
 					line,
 					'warning',
-					`Invalid variable name '${name}' (only letters, digits, \`_\`, \`.\`, \`-\`)`
+					/^[\w.-]+$/.test(name)
+						? `Invalid variable name '${name}' (must start with a letter or \`_\`)`
+						: `Invalid variable name '${name}' (only letters, digits, \`_\`, \`.\`, \`-\`)`
 				);
 			}
 			if (entries.has(name)) report(line, 'error', `Duplicate variable name: '${name}'`);

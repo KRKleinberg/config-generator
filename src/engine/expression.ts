@@ -1,3 +1,5 @@
+import { everyMatch } from './text.ts';
+
 export type Values = ReadonlyMap<string, string>;
 
 export interface Filter {
@@ -25,27 +27,33 @@ type Value =
 
 type Apply = (current: Value, arg: string | null) => Value;
 
-export const EXPRESSION_RE = /\{\{(.+?)\}\}/;
-// An argument is a quoted string, where a backslash escapes the next character.
+// A quoted string on one line, where a backslash escapes the next character.
+const STRING = String.raw`'(?:[^'\\\n\r\u2028\u2029]|\\.)*'|"(?:[^"\\\n\r\u2028\u2029]|\\.)*"`;
+const SPACE = String.raw`[^\S\n\r\u2028\u2029]*`;
+// Filter arguments: quoted strings, separated by commas, in parentheses.
+const ARGUMENTS = String.raw`\(${SPACE}(?:${STRING})(?:${SPACE},${SPACE}(?:${STRING}))*${SPACE}\)`;
+// Filter arguments are read whole, so a }} inside them doesn't end the expression. Elsewhere a quote
+// is a character, so it never pairs with a quote in the next expression. The lookahead checks for a
+// }} later on the line first, so a {{ that never closes costs one quick scan.
+export const EXPRESSION_RE = new RegExp(
+	String.raw`\{\{(?=.*?\}\})((?:[^(\n\r\u2028\u2029]|${ARGUMENTS}|(?!${ARGUMENTS})\()+?)\}\}`
+);
+export const ARGUMENTS_RE = new RegExp(ARGUMENTS);
+// Filter arguments whole, anything else a character at a time.
+const PIECE_RE = new RegExp(String.raw`${ARGUMENTS}|[\s\S]`);
 const FILTER_RE = /^(\w+)(?:\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")\s*\))?$/;
-export const VAR_NAME_RE = /^\w[\w.-]*$/;
+// As in Jinja, a name starts with a letter or underscore; {{ 10 }} names no variable.
+export const VAR_NAME = String.raw`[A-Za-z_][\w.-]*`;
+export const VAR_NAME_RE = new RegExp(`^${VAR_NAME}$`);
 
 function splitOnPipe(chain: string): string[] {
 	const parts: string[] = [];
 	let current = '';
-	let quote = '';
-	let escaped = false;
-	for (const ch of chain) {
-		if (escaped) escaped = false;
-		else if (quote && ch === '\\') escaped = true;
-		else if (!quote && (ch === "'" || ch === '"')) quote = ch;
-		else if (quote && ch === quote) quote = '';
-		else if (!quote && ch === '|') {
+	for (const [piece] of chain.matchAll(everyMatch(PIECE_RE))) {
+		if (piece === '|') {
 			parts.push(current);
 			current = '';
-			continue;
-		}
-		current += ch;
+		} else current += piece;
 	}
 	parts.push(current);
 	return parts;
@@ -110,12 +118,15 @@ const FILTERS: ReadonlyMap<string, Apply> = new Map<string, Apply>([
 
 export function evaluateExpression(content: string, values: Values): Evaluation {
 	const { base, members, filters } = parseExpression(content);
+	// A name that isn't valid has no value, as it has no field.
+	const valueOf = (name: string): string =>
+		VAR_NAME_RE.test(name) ? (values.get(name) ?? '') : '';
 	let current: Value = members
 		? {
 				list: true,
-				value: members.map((name) => values.get(name) ?? '').filter((text) => text.trim() !== '')
+				value: members.map(valueOf).filter((text) => text.trim() !== '')
 			}
-		: { list: false, value: values.get(base) ?? '' };
+		: { list: false, value: valueOf(base) };
 	let filled = current.list ? current.value.length > 0 : current.value.trim() !== '';
 	for (const filter of filters) {
 		current = FILTERS.get(filter.name)?.(current, filter.arg) ?? current;

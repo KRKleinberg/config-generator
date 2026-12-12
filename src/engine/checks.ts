@@ -1,8 +1,10 @@
 import {
+	ARGUMENTS_RE,
 	EXPRESSION_RE,
 	isValidExpression,
 	parseExpression,
-	unsupportedFilters
+	unsupportedFilters,
+	VAR_NAME
 } from './expression.ts';
 import { stripComments } from './template.ts';
 import { everyMatch } from './text.ts';
@@ -10,7 +12,7 @@ import { everyMatch } from './text.ts';
 const UNSUPPORTED_TAG_RE = /\{%\s*(?!if\b|else\b|endif\b)([\w-]+)\b/g;
 const IF_TAG_RE = /\{%\s*if\b([\s\S]*?)%\}/g;
 // Only VAR or not VAR evaluates, with VAR a variable name.
-const CONDITION_RE = /^\s+(?:not\s+)?\w[\w.-]*\s*$/;
+const CONDITION_RE = new RegExp(String.raw`^\s+(?:not\s+)?${VAR_NAME}\s*$`);
 // A {% that never closes stops at the next {%, so it can't swallow the tags after it.
 const TAG_RE = /\{%(?:(?!\{%)[\s\S])*?%\}/g;
 const BARE_TAG_RE = /^\{%\s*(?:else|endif)\s*%\}$/;
@@ -21,8 +23,10 @@ export function templateIssues(template: string): string[] {
 	const text = stripComments(template);
 	// A comment opener or closer left after stripping has no partner.
 	if (text.includes('{#') || text.includes('#}')) issues.add('Unpaired `{# #}` comment');
-	const count = (pattern: RegExp): number => text.match(pattern)?.length ?? 0;
-	if (count(/\{\{/g) !== count(/\}\}/g)) issues.add('Unbalanced `{{ }}`');
+	const count = (pattern: RegExp, within = text): number => within.match(pattern)?.length ?? 0;
+	// Braces in quoted filter arguments are text, so only the rest are counted.
+	const unquoted = text.replace(everyMatch(ARGUMENTS_RE), '');
+	if (count(/\{\{/g, unquoted) !== count(/\}\}/g, unquoted)) issues.add('Unbalanced `{{ }}`');
 	if (count(/\{%/g) !== count(/%\}/g)) issues.add('Unbalanced `{% %}`');
 	for (const [, tag = ''] of text.matchAll(UNSUPPORTED_TAG_RE)) {
 		issues.add(`Unsupported tag \`{% ${tag} %}\``);

@@ -8,7 +8,7 @@ import { cleanFormatting, cleanOutputLines, revealBanners, stripBadges } from '.
 import type { Syntax } from './syntax.ts';
 import { resolveConditionals, stripComments } from './template.ts';
 import { everyMatch } from './text.ts';
-import { restoreTokens, token } from './tokens.ts';
+import { restoreTokens, token, TOKEN_MARK } from './tokens.ts';
 import { pasteWarnings, type PasteWarning } from './warnings.ts';
 
 export interface Rendered {
@@ -26,16 +26,19 @@ export function renderConfig(template: string, values: Values, syntax: Syntax): 
 	// Tokens of expressions that name no variable, so they stay in the config as written.
 	const unrendered = new Set<string>();
 	let text = resolveConditionals(stripComments(template), values);
+	// A token mark already in the template becomes a value of its own, so it never pairs with a token.
+	text = text.replaceAll(TOKEN_MARK, add);
+	const restore = (tokenized: string): string => restoreTokens(tokenized, rendered);
 	// Values pass the badge and comment strips as tokens, so their text is never read as markup. Only
 	// the parts a device reads as banner syntax are written out first.
 	text = text.replace(everyMatch(EXPRESSION_RE), (match: string, content: string) => {
-		const { text: value, filled } = evaluateExpression(content, values);
-		const placeholder = add(filled ? value : match);
+		const expression = restore(content);
+		const { text: value, filled } = evaluateExpression(expression, values);
+		const placeholder = add(filled ? value : restore(match));
 		if (!filled) unfilled.add(placeholder);
-		if (!filled && expressionVariables(content).length === 0) unrendered.add(placeholder);
+		if (!filled && expressionVariables(expression).length === 0) unrendered.add(placeholder);
 		return placeholder;
 	});
-	const restore = (tokenized: string): string => restoreTokens(tokenized, rendered);
 	text = revealBanners(
 		syntax,
 		text,

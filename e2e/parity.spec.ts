@@ -124,8 +124,8 @@ const values: Record<string, string> = {
 	PIPE: 'x|y'
 };
 
-// join without an argument and escapes in quoted arguments differ on purpose; see
-// golden/ios-filter-args.
+// join without an argument, escapes and }} in quoted arguments differ on purpose (see
+// golden/ios-filter-args), and so does a name that starts with a digit (see expression.test.ts).
 const expressions = [
 	'HOST',
 	' HOST ',
@@ -153,7 +153,6 @@ const expressions = [
 	'HOST || upper',
 	'[A, [B]] | join',
 	'not a var',
-	'9X | upper',
 	'a.b-c'
 ];
 
@@ -635,6 +634,13 @@ const varsFiles = [
 	'[A]\ndescription = "a" "b"\nplaceholder = \'a\' or \'b\'\ndefault = "a#b" #c\n'
 ];
 
+// A name that fails only on its first character is told so on purpose; see vars.test.ts.
+const intendedMessage = (error: string): string =>
+	error.replace(
+		/^(Line \d+: Invalid variable name '[\w.-]+') \(.*\)$/,
+		'$1 (must start with a letter or `_`)'
+	);
+
 // A name such as __proto__ is read like any other, where 1.x drops it; see vars.test.ts.
 test('vars files are read as in the legacy tool', async ({ page }) => {
 	const keys = [
@@ -676,7 +682,7 @@ test('vars files are read as in the legacy tool', async ({ page }) => {
 	expect(actual).toEqual(
 		expected.map(({ fields, errors }) => ({
 			fields,
-			errors: errors.filter((error) => parseStep.test(error))
+			errors: errors.filter((error) => parseStep.test(error)).map(intendedMessage)
 		}))
 	);
 });
@@ -822,8 +828,9 @@ const definitionFiles = [
 	"[A]\nchoices = [ \"x\" , 'y z', it's ] # note\nrequires = ['B'] # C\n[B]\n"
 ];
 
-// A definition that a repeated name replaces gets no checks, and categories and groups are judged
-// by the definitions that stay; see fields.test.ts.
+// A definition that a repeated name replaces gets no checks, categories and groups are judged by
+// the definitions that stay, and an invalid name gets no field, since no template can use it; see
+// fields.test.ts.
 test('vars files are checked as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
@@ -873,7 +880,12 @@ test('vars files are checked as in the legacy tool', async ({ page }) => {
 			errors: issues.map(({ line, message }) => `Line ${String(line)}: ${message}`)
 		};
 	});
-	expect(actual).toEqual(expected);
+	expect(actual).toEqual(
+		expected.map(({ fields, errors }) => ({
+			fields: fields.filter(([name]) => engine.VAR_NAME_RE.test(String(name))),
+			errors: errors.map(intendedMessage)
+		}))
+	);
 });
 
 const detectionFiles = ['', '[HOST]\ntype = hostname\n[UNUSED]\ncategory = Spare\nsecret = true\n'];
@@ -889,8 +901,7 @@ const detectionTemplates = [
 	'{# {{ OLD }} #}\n{{ NEW }}\n',
 	'{{ HOST }\n}}\n',
 	'a {{ X } {% if VLAN %}b{% endif %} {{ Y }}\n{{ Z }}\n',
-	'{% if .x %}{% if -y %}{% if not %}{% if not not %}',
-	'{{ 2 }}{{ 1 }}{{ HOST }}'
+	'{% if .x %}{% if -y %}{% if not %}{% if not not %}'
 ];
 
 test('template variables are detected as in the legacy tool', async ({ page }) => {
@@ -943,8 +954,7 @@ test('template variables are detected as in the legacy tool', async ({ page }) =
 			])
 		)
 	);
-	// By name: 1.x puts number-like names first and condition-only ones last; the engine keeps first
-	// use (see fields.test.ts).
+	// By name: 1.x puts condition-only names last; the engine keeps first use (see fields.test.ts).
 	const byName = (rows: unknown[][][]): unknown[][][] =>
 		rows.map((fields) => fields.toSorted(([a], [b]) => String(a).localeCompare(String(b))));
 	expect(byName(actual)).toEqual(byName(expected));

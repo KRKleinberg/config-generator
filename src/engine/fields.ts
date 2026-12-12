@@ -1,3 +1,4 @@
+import { VAR_NAME_RE } from './expression.ts';
 import { templateVariables } from './template.ts';
 import {
 	inlineList,
@@ -415,7 +416,11 @@ function checkAcrossFields(
 export function buildFields(file: VarsFile): Fields {
 	const fields = new Map<string, Field>();
 	const issues: VarsIssue[] = [];
-	for (const entry of file.entries.values()) fields.set(entry.name, buildField(entry, issues));
+	for (const entry of file.entries.values()) {
+		const field = buildField(entry, issues);
+		// No template can use an invalid name, so it gets no field; the vars file warns about it.
+		if (VAR_NAME_RE.test(entry.name)) fields.set(entry.name, field);
+	}
 	issues.push(...checkAcrossFields(fields, file.entries));
 	return { fields, issues: issues.toSorted((a, b) => a.line - b.line) };
 }

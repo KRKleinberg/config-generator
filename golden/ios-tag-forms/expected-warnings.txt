@@ -1,0 +1,7 @@
+4: Unrendered template syntax; the device will reject it
+6: Unrendered template syntax; the device will reject it
+7: Unrendered template syntax; the device will reject it
+9: Unrendered template syntax; the device will reject it
+11: Unrendered template syntax; the device will reject it
+13: Unrendered template syntax; the device will reject it
+15: Unrendered template syntax; the device will reject it

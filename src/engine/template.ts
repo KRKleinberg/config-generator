@@ -1,4 +1,10 @@
-import { EXPRESSION_RE, expressionVariables, VAR_NAME_RE, type Values } from './expression.ts';
+import {
+	EXPRESSION_RE,
+	expressionVariables,
+	VAR_NAME,
+	VAR_NAME_RE,
+	type Values
+} from './expression.ts';
 import { everyMatch } from './text.ts';
 
 // One pass, so a comment ends at its first #} as in Jinja. A line of comments alone goes with its
@@ -7,13 +13,20 @@ const COMMENT_RE = /^[ \t]*(?:\{#(?:(?!#\})[\s\S])*#\}[ \t]*)+(?:\n|$)|\{#[\s\S]
 // Each tag can match only one way, or a long line of tags backtracks exponentially.
 const TAG_LINE_RE = /^[ \t]*((?:\{%\s*(?:if\s[^%\n]*(?:\n\s*)?|else\s*|endif\s*)%\}[ \t]*)+)$/gm;
 // Innermost blocks only: a branch holds no other tag, so nested blocks resolve inside out.
-const IF_ELSE_RE =
-	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
-const IF_RE =
-	/\{%\s*if\s+(not\s+)?([\w.-]+)\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)/g;
-const CONDITION_USE_RE = /\{%\s*if\s+(?:not\s+)?([\w.-]+)\s*%\}/g;
+const IF_ELSE_RE = new RegExp(
+	String.raw`\{%\s*if\s+(not\s+)?(${VAR_NAME})\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*else\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)`,
+	'g'
+);
+const IF_RE = new RegExp(
+	String.raw`\{%\s*if\s+(not\s+)?(${VAR_NAME})\s*%\}(((?!\{%\s*(?:if|else|endif))[\s\S])*?)\{%\s*endif\s*%\}(\n?)`,
+	'g'
+);
+const CONDITION_USE_RE = new RegExp(String.raw`\{%\s*if\s+(?:not\s+)?(${VAR_NAME})\s*%\}`, 'g');
 // A tag the resolver reads; any other tag stays as text.
-const READ_TAG_RE = /\{%\s*(?:if\s+(?:not\s+)?[\w.-]+\s*|else\s*|endif\s*)%\}/g;
+const READ_TAG_RE = new RegExp(
+	String.raw`\{%\s*(?:if\s+(?:not\s+)?${VAR_NAME}\s*|else\s*|endif\s*)%\}`,
+	'g'
+);
 
 export function stripComments(template: string): string {
 	return template.replace(COMMENT_RE, '');
