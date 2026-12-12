@@ -116,6 +116,21 @@ describe('readSessionV1', () => {
 		expect(fields?.get('F')).toMatchObject({ group: null, default: '0' });
 	});
 
+	it('reads empty choices and a range past its type as a vars file does', () => {
+		const fields = read({
+			...saved,
+			variableDefs: {
+				A: { type: 'vlan', range: [2, 5000] },
+				B: { type: 'vlan', range: [5000, 6000] },
+				C: { choices: [] }
+			}
+		}).session?.fields;
+
+		expect(fields?.get('A')).toMatchObject({ range: [2, 4094] });
+		expect(fields?.get('B')).toMatchObject({ range: null });
+		expect(fields?.get('C')).toMatchObject({ choices: null });
+	});
+
 	it('rejects definition values 1.x could not use', () => {
 		for (const def of [
 			{ range: ['a', 5] },

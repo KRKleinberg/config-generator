@@ -128,30 +128,77 @@ export function isFieldTypeId(id: string): id is FieldTypeId {
 	return Object.hasOwn(fieldTypes, id);
 }
 
+interface PatternChar {
+	readonly at: number;
+	readonly char: string;
+	readonly depth: number;
+}
+
+// The characters that shape a pattern, outside escapes and character classes, each with the
+// number of groups around it.
+function* patternChars(source: string): Generator<PatternChar> {
+	let depth = 0;
+	let inClass = false;
+	for (let at = 0; at < source.length; at++) {
+		const char = source.charAt(at);
+		if (char === '\\') at++;
+		else if (inClass) inClass = char !== ']';
+		else if (char === '[') inClass = true;
+		else {
+			if (char === ')') depth--;
+			yield { at, char, depth };
+			if (char === '(') depth++;
+		}
+	}
+}
+
 // True when the group opening at 0 closes at the end: (^\d+$), not (^a)|(b$).
 function wrapsWhole(source: string): boolean {
 	if (!source.startsWith('(')) return false;
-	let depth = 0;
-	let inClass = false;
-	for (let i = 0; i < source.length; i++) {
-		const char = source.charAt(i);
-		if (char === '\\') i++;
-		else if (inClass) inClass = char !== ']';
-		else if (char === '[') inClass = true;
-		else if (char === '(') depth++;
-		else if (char === ')') {
-			depth--;
-			if (depth === 0) return i === source.length - 1;
-		}
+	for (const { at, char, depth } of patternChars(source)) {
+		if (char === ')' && depth === 0) return at === source.length - 1;
 	}
 	return false;
 }
 
+// The alternatives split at each | outside a group: ^a|b$ has two, ^(a|b)$ one.
+function branches(source: string): string[] {
+	const bars = [...patternChars(source)]
+		.filter(({ char, depth }) => char === '|' && depth === 0)
+		.map(({ at }) => at);
+	return [-1, ...bars].map((bar, i) => source.slice(bar + 1, bars[i] ?? source.length));
+}
+
+// True when the pattern ends with the $ anchor, not with an escaped \$.
+function endsWithAnchor(source: string): boolean {
+	return source.endsWith('$') && [...patternChars(source)].at(-1)?.at === source.length - 1;
+}
+
+// A group's opening with its name or flags: (, (?:, (?<name>, (?i:. Lookarounds keep theirs.
+const GROUP_OPEN_RE = /^\((?:\?(?:<(?![=!])[^>]*>|[a-z]*(?:-[a-z]+)?:))?/;
+
+// Every alternative must hold both anchors, so ^a$|^b$ counts and ^a|b$ does not.
 function isAnchored(source: string): boolean {
-	let core = source;
-	while (wrapsWhole(core)) core = core.replace(/^\((?:\?:)?/, '').slice(0, -1);
-	// An escaped \$ at the end is a literal dollar, not an anchor.
-	return core.startsWith('^') && /(?<!\\)(?:\\\\)*\$$/.test(core);
+	const pending = [source];
+	for (let core = pending.pop(); core !== undefined; core = pending.pop()) {
+		const parts = branches(core);
+		if (parts.length > 1) {
+			for (const part of parts) pending.push(part);
+		} else if (wrapsWhole(core)) {
+			pending.push(core.replace(GROUP_OPEN_RE, '').slice(0, -1));
+		} else if (!core.startsWith('^') || !endsWithAnchor(core)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/** The part of a range that its type allows, or null when the type allows none of it. */
+export function allowedRange(type: FieldTypeId | null, [low, high]: Range): Range | null {
+	const bounds = type === null ? null : fieldTypes[type].bounds;
+	if (bounds === null) return [low, high];
+	const range: Range = [Math.max(low, bounds[0]), Math.min(high, bounds[1])];
+	return range[0] <= range[1] ? range : null;
 }
 
 function readRange(
@@ -173,13 +220,17 @@ function readRange(
 		report('range', 'warning', `\`range\` for '${name}' needs \`type = int\` or \`type = vlan\``);
 		return null;
 	}
-	const range: Range = [Number(low), Number(high)];
+	const typed: Range = [Number(low), Number(high)];
+	const range = allowedRange(type, typed);
 	const { bounds } = fieldTypes[type];
-	if (bounds && (range[0] < bounds[0] || range[1] > bounds[1])) {
+	if (bounds && range?.join() !== typed.join()) {
+		const allowed = `${type} ${String(bounds[0])}-${String(bounds[1])}`;
 		report(
 			'range',
 			'warning',
-			`\`range\` for '${name}' goes past ${type} ${String(bounds[0])}-${String(bounds[1])}`
+			range
+				? `\`range\` for '${name}' goes past ${allowed}, so it is cut to ${range.join('-')}`
+				: `\`range\` for '${name}' is outside ${allowed}, so it is ignored`
 		);
 	}
 	return range;
@@ -233,6 +284,8 @@ function checkField(
 			`\`default\` for '${name}' makes group '${get('group')}' required from the start`
 		);
 	}
+	// The form checks a typed value without its outer spaces, but a dropdown option as it is.
+	const value = fallback.trim();
 	if (choices) {
 		if (choices.length < 2) {
 			report('choices', 'warning', `\`choices\` for '${name}' needs at least two options`);
@@ -250,13 +303,13 @@ function checkField(
 		if (fallback && !choices.includes(fallback)) {
 			report('default', 'warning', `\`default\` for '${name}' is not one of its \`choices\``);
 		}
-	} else if (fallback) {
-		if (type && !fieldTypes[type].test(fallback)) {
+	} else if (value) {
+		if (type && !fieldTypes[type].test(value)) {
 			report('default', 'warning', `\`default\` for '${name}' is not a valid \`${type}\``);
-		} else if (range && !inside(Number(fallback), range)) {
+		} else if (range && !inside(Number(value), range)) {
 			report('default', 'warning', `\`default\` for '${name}' is outside its \`range\``);
 		}
-		if (regex && !regex.test(fallback)) {
+		if (regex && !regex.test(value)) {
 			report('default', 'warning', `\`default\` for '${name}' fails its own \`regex\``);
 		}
 	}
@@ -272,14 +325,19 @@ function buildField({ name, line, settings }: VarsEntry, issues: VarsIssue[]): F
 	if (typeName && !type) {
 		report('type', 'warning', `Unknown type \`${typeName}\` for '${name}' (use ${TYPE_LIST})`);
 	}
-	const choices = get('choices') ? inlineList(get('choices')) : null;
-	if (get('choices') && !choices) {
+	const list = get('choices') ? inlineList(get('choices')) : null;
+	if (get('choices') && !list) {
 		report(
 			'choices',
 			'error',
 			`Invalid \`choices\` for '${name}'; must be inline: \`[opt1, opt2]\``
 		);
 	}
+	// A dropdown without options could never be filled, so the field takes text instead.
+	if (list?.length === 0) {
+		report('choices', 'warning', `\`choices\` for '${name}' is empty, so it is ignored`);
+	}
+	const choices = list?.length === 0 ? null : list;
 	const field: Field = {
 		name,
 		category: get('category'),

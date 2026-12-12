@@ -738,8 +738,10 @@ test('field values are checked exactly as in the legacy tool', async ({ page }) 
 	}).toEqual(expected);
 });
 
-// Quoted list items keep their commas, and a quote that doesn't wrap an item stays, on purpose;
-// see vars.test.ts.
+// On purpose, quoted list items keep their commas and a quote that doesn't wrap an item stays (see
+// vars.test.ts), a range is cut to its type's bounds, empty `choices` are ignored, a default is
+// checked without its outer spaces, and every alternative of a regex needs both anchors (see
+// fields.test.ts).
 const definitionFiles = [
 	...varsFiles,
 	[
@@ -783,9 +785,9 @@ const definitionFiles = [
 		'secret = maybe',
 		''
 	].join('\n'),
-	'[A]\ntype = ip\nrange = 10-2\n[B]\nrange = 1-9\n[C]\ntype = ipv4\nrange = 1-9\n[D]\ntype = vlan\nrange = 0-5000\n[E]\nrange = x\n',
+	'[A]\ntype = ip\nrange = 10-2\n[B]\nrange = 1-9\n[C]\ntype = ipv4\nrange = 1-9\n[D]\nrange = x\n',
 	"[A]\nregex = [\n[B]\nregex = '^a'\n[C]\nregex = 'a$'\n[D]\nregex = '(^a$)'\n[E]\nregex = '(?:^a$)'\n[F]\nregex = '(^a)|(b$)'\n[G]\nregex = '^a\\$'\n[H]\nregex = '^a\\\\$'\n[I]\nregex = '^[(]a$'\n",
-	'[A]\ntype = int\ndefault = x\nregex = ^\\d$\n[B]\ntype = int\nrange = 1-9\ndefault = 10\n[C]\nrequires = []\nchoices = []\ndefault = x\n[D]\nrequired =\nsecret =\n[E]\ngroup = g\ndefault = 1\ngroup = h\n[F]\ngroup =\n',
+	'[A]\ntype = int\ndefault = x\nregex = ^\\d$\n[B]\ntype = int\nrange = 1-9\ndefault = 10\n[C]\nrequires = []\ndefault = x\n[D]\nrequired =\nsecret =\n[E]\ngroup = g\ndefault = 1\ngroup = h\n[F]\ngroup =\n',
 	"[J]\nregex = '(^[)]a$)'\n[K]\nregex = '(^\\)a$)'\n[L]\nrequired = ' false '\n[M]\ntype = ip\nerror = x\n[N]\nchoices = [a, b]\ntype = ip\n[O]\ntype = int\nrange = 1-9\ndefault = x\n[P]\nrequires = ' B '\n",
 	'[A]\ncategory = One\n[B]\n[C]\ncategory = Two\n[D]\ncategory = One\n[E]\ncategory = Two\n[F]\ncategory = Two\n',
 	'[A]\ngroup = g\nrequires = [A, B, Z]\n[B]\ngroup = g\n[C]\ngroup = h\nrequires = C\n[D]\ngroup = 1\n[E]\ngroup = i\n[E]\ngroup = j\n',

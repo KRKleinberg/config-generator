@@ -160,6 +160,45 @@ describe('buildFields', () => {
 		expect(anchored('(^a)|(b$)')).toBe(false);
 	});
 
+	it('reads a named or flagged group and every alternative for the anchors', () => {
+		const anchored = (regex: string) => build(`[A]\nregex = '${regex}'\n`).issues.length === 0;
+
+		expect(anchored('(?<digits>^\\d+$)')).toBe(true);
+		expect(anchored('(?i:^ab$)')).toBe(true);
+		expect(anchored('^a$|^b$|(^c$)')).toBe(true);
+		expect(anchored('^a\\\\$')).toBe(true);
+		expect(anchored('^a|b$')).toBe(false);
+		expect(anchored('(^a$|b)')).toBe(false);
+		expect(anchored('^a$|')).toBe(false);
+		expect(anchored('^[|]$|^a\\|b$')).toBe(true);
+		expect(anchored('(?=^a$)')).toBe(false);
+	});
+
+	it('cuts a range to the bounds of its type', () => {
+		const { fields, issues } = build(
+			'[A]\ntype = vlan\nrange = 2-5000\n[B]\ntype = vlan\nrange = 5000-6000\n[C]\ntype = int\nrange = 0-5000\n'
+		);
+		const a = fields.get('A');
+
+		expect(a?.range).toEqual([2, 4094]);
+		expect(a && fieldError('4500', a)).toBe('Enter a VLAN from 2 to 4094');
+		expect(fields.get('B')?.range).toBeNull();
+		expect(fields.get('C')?.range).toEqual([0, 5000]);
+		expect(issues.map(({ line, message }) => [line, message])).toEqual([
+			[3, "`range` for 'A' goes past vlan 1-4094, so it is cut to 2-4094"],
+			[6, "`range` for 'B' is outside vlan 1-4094, so it is ignored"]
+		]);
+	});
+
+	it('ignores empty choices, so the field can be filled', () => {
+		const { fields, issues } = build('[A]\nchoices = []\ntype = int\nsecret = true\n');
+
+		expect(fields.get('A')).toMatchObject({ choices: null, type: 'int', secret: true });
+		expect(issues.map(({ message }) => message)).toEqual([
+			"`choices` for 'A' is empty, so it is ignored"
+		]);
+	});
+
 	it('skips a definition that a repeated name replaces', () => {
 		expect(build('[A]\ntype = ip\n[A]\ntype = int\n').issues).toEqual([]);
 	});
@@ -175,6 +214,18 @@ describe('buildFields', () => {
 		]);
 		expect(messages("[A]\nregex = '^a$'\ndefault = b\n")).toEqual([
 			"`default` for 'A' fails its own `regex`"
+		]);
+	});
+
+	it('checks a default without its outer spaces, as the form checks a value', () => {
+		const messages = (text: string) => build(text).issues.map(({ message }) => message);
+
+		expect(messages('[A]\ntype = int\nrange = 1-20\nregex = ^\\d+$\ndefault = " 10 "\n')).toEqual(
+			[]
+		);
+		expect(messages('[A]\ntype = int\ndefault = "  "\n')).toEqual([]);
+		expect(messages('[A]\nchoices = [x, y]\ndefault = " x "\n')).toEqual([
+			"`default` for 'A' is not one of its `choices`"
 		]);
 	});
 });
