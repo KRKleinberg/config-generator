@@ -59,6 +59,59 @@ describe('resolveConditionals', () => {
 		);
 	});
 
+	it('drops a line whose inline blocks all come out empty', () => {
+		expect(resolveConditionals('x\n  {% if B %}shutdown{% endif %}\ny\n', values)).toBe('x\ny\n');
+		expect(
+			resolveConditionals('{% if B %}b{% endif %}{% if not A %}a{% endif %}\ny\n', values)
+		).toBe('y\n');
+		expect(resolveConditionals(' {% if A %}{% if B %}b{% endif %}{% endif %}\ny\n', values)).toBe(
+			'y\n'
+		);
+		expect(
+			resolveConditionals('x {% if B %}b{% endif %}\n {% if B %}b{% endif %}a\n', values)
+		).toBe('x \n a\n');
+		expect(resolveConditionals(' {% if A %}{% else %}x{% endif %}\ny\n', values)).toBe('y\n');
+		expect(resolveConditionals(' {% if B %}{% else %}x{% endif %}\ny\n', values)).toBe(' x\ny\n');
+	});
+
+	it('reads a line of blank blocks beside the tags of longer blocks as a line of tags', () => {
+		const nested = 'x\n {% if A %}{% if B %}a{% else %}{% endif %}{% endif %}\ny\n';
+		expect(resolveConditionals(nested, values)).toBe('x\ny\n');
+		const opener = ' {% if A %}{% if B %}b{% endif %}\nz\n{% endif %}\ny\n';
+		expect(resolveConditionals(opener, values)).toBe('z\ny\n');
+		const closer = '{% if A %}\nx\n{% endif %} {% if B %}b{% endif %}\nz\n';
+		expect(resolveConditionals(closer, values)).toBe('x\nz\n');
+		const inside = '{% if A %}\n {% if B %}b{% endif %}\n{% endif %}z\n';
+		expect(resolveConditionals(inside, values)).toBe('z\n');
+	});
+
+	it('keeps the lines around a dropped line apart', () => {
+		const opener = 'x{% if A %}\n {% if B %}b{% endif %}\n y\n{% endif %}\nz\n';
+		expect(resolveConditionals(opener, values)).toBe('x\n y\nz\n');
+		const closer = '{% if A %}\nx\n {% if B %}b{% endif %}\n{% endif %}y\n';
+		expect(resolveConditionals(closer, values)).toBe('x\ny\n');
+		const both = '{% if A %}x\n {% if B %}b{% endif %}\n{% endif %}y';
+		expect(resolveConditionals(both, values)).toBe('x\ny');
+		const elseStart = 'x{% if not A %}a\n{% else %}\n {% if B %}b{% endif %}\ny\n{% endif %}';
+		expect(resolveConditionals(elseStart, values)).toBe('x\ny');
+		const elseEnd = '{% if A %}\nx\n {% if B %}b{% endif %}\n{% else %}\nn\n{% endif %}y';
+		expect(resolveConditionals(elseEnd, values)).toBe('x\ny');
+		const tags =
+			'x{% if not A %}\n {% if B %}b{% endif %} {% else %} {% if B %}b{% endif %}\ny\n{% endif %}';
+		expect(resolveConditionals(tags, values)).toBe('x\ny');
+	});
+
+	it('keeps a line that holds more than blank one-line blocks', () => {
+		expect(resolveConditionals('x {% if A %} {% endif %}y\n', values)).toBe('x  y\n');
+		expect(resolveConditionals(' {% if A %}\u00a0{% endif %}\ny\n', values)).toBe(' \u00a0\ny\n');
+		expect(resolveConditionals(' {% if\nB %}b{% endif %}\ny\n', values)).toBe(' \ny\n');
+		const unread = 'x\n  {% if A and B %}{% endif %}{% if B %}y{% endif %}\nz\n';
+		expect(resolveConditionals(unread, values)).toBe('x\n  {% if A and B %}{% endif %}\nz\n');
+		const typed =
+			'{% if B %}x{% endif %}{% if A %}\n\nfoo\n\n{% endif %} {% if B %}b{% endif %}\ny\n';
+		expect(resolveConditionals(typed, values)).toBe('\nfoo\n\ny\n');
+	});
+
 	it('leaves no blank line for an empty branch', () => {
 		const template = '{% if A %}\n{% else %}\nz\n{% endif %}\ny\n';
 		expect(resolveConditionals(template, values)).toBe('y\n');

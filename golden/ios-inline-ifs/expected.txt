@@ -1,0 +1,4 @@
+hostname sw-01
+interface GigabitEthernet1/0/1
+switchport access vlan 10
+spanning-tree portfast

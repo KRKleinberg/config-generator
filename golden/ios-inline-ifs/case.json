@@ -1,0 +1,7 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-01",
+		"DATA_VLAN": "10"
+	}
+}
