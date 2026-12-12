@@ -77,9 +77,9 @@
 	}
 
 	// Parts that run out of room shrink for good, and close when even their minimum size doesn't fit.
-	// A covering part moves beside the config once it fits there.
+	// A covering part moves beside the config once it fits there without closing another part.
 	function fit() {
-		if (covering !== null && hasRoom(covering)) covering = null;
+		if (covering !== null && fitsBeside(covering)) covering = null;
 		const fitted = fitSideBars([...docked], rowWidth, partSizes);
 		sideBars = sideBars.filter((sideBar) => sideBar === covering || fitted.open.includes(sideBar));
 		partSizes.primarySideBar = fitted.widths.primarySideBar;
@@ -106,6 +106,8 @@
 		if (shown[part]) {
 			if (covering === part) covering = null;
 			setOpen(part, false);
+			// Closing a part can make room for a covering one.
+			fit();
 		} else {
 			setOpen(part, true);
 			// A side bar that fits docks beside a covering part. The panel sits under the config, so
@@ -114,6 +116,11 @@
 			else if (part === 'panel') covering = null;
 			fit();
 		}
+	}
+
+	function fitsBeside(part: Part) {
+		if (part === 'panel') return hasRoom(part);
+		return fitSideBars(sideBars, rowWidth, partSizes).open.length === sideBars.length;
 	}
 
 	function hasRoom(part: Part) {
