@@ -77,13 +77,22 @@ describe('renderConfig', () => {
 		);
 	});
 
-	it('leaves values, unfilled expressions and trimmed whitespace out of paste warnings', () => {
+	it('leaves values, unfilled fields and trimmed whitespace out of paste warnings', () => {
 		const filled = new Map([
 			['PORT', 'Gi1/0/1\t'],
 			['NOTE', '{{ x }} ! y']
 		]);
-		const template = 'interface {{ PORT }}\ndescription {{ NOTE }}\nlogging host {{ LOG HOST }}';
+		const template = 'interface {{ PORT }}\ndescription {{ NOTE }}\nlogging host {{ LOG_HOST }}';
 
 		expect(renderConfig(template, filled, ios).warnings).toEqual([]);
+	});
+
+	it('warns about an expression that can never be filled', () => {
+		const template =
+			'logging host {{ LOG HOST }} {{ [NOPE, b c] }}\nbanner motd ^\n{{ a b }}\n^\nx ! {{ c d }}';
+		expect(renderConfig(template, values, ios).warnings).toEqual([
+			{ line: 0, message: 'Unrendered template syntax; the device will reject it' },
+			{ line: 2, message: 'Unrendered template syntax; the device will reject it' }
+		]);
 	});
 });

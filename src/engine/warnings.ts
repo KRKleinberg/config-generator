@@ -21,11 +21,15 @@ function riskCharName(char: string): string {
 	return `Non-ASCII character \`${char}\``;
 }
 
-/** text still holds values as tokens; restore puts them back to check what is sent. */
+/**
+ * text still holds values as tokens; restore puts them back to check what is sent. unrendered holds
+ * the tokens of expressions that name no variable, which are sent as written.
+ */
 export function pasteWarnings(
 	syntax: Syntax,
 	text: string,
-	restore: (tokenized: string) => string
+	restore: (tokenized: string) => string,
+	unrendered: ReadonlySet<string>
 ): PasteWarning[] {
 	const warnings: PasteWarning[] = [];
 	const add = (line: number, message: string): void => {
@@ -64,10 +68,14 @@ export function pasteWarnings(
 			if (match.index >= indent) named.add(riskCharName(match[0]));
 		}
 		for (const name of named) add(i, `Contains ${name}`);
-		// Values are still tokens here, so only the template's own syntax counts.
-		command.match(SYNTAX_RE)?.forEach(() => {
+		// Values are still tokens here, so only the template's own syntax counts, along with the
+		// expressions sent as written.
+		const unrenderedCount =
+			(command.match(SYNTAX_RE)?.length ?? 0) +
+			(command.match(TOKEN_RE) ?? []).filter((placeholder) => unrendered.has(placeholder)).length;
+		for (let n = 0; n < unrenderedCount; n++) {
 			add(i, 'Unrendered template syntax; the device will reject it');
-		});
+		}
 
 		if (banner !== null) {
 			const rest = command.slice(from);

@@ -2,5 +2,6 @@
 10: Contains `?` (CLI help character, unless escaped with Ctrl-V)
 12: Unrendered template syntax; the device will reject it
 16: Contains Non-ASCII character `é`
+17: Unrendered template syntax; the device will reject it
 21: Value contains the banner delimiter `^`; the device ends the banner there
 23: Banner delimiter `#` never closes; every line after it is banner text
