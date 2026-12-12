@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { dialects } from './dialect.ts';
 import { bannerStart, cleanFormatting, cleanOutputLines, stripBadges } from './output.ts';
 import { compileSyntax, defaultOutputSettings } from './syntax.ts';
+import { token } from './tokens.ts';
 
 const ios = compileSyntax(dialects.ios, defaultOutputSettings);
 const eos = compileSyntax(dialects.eos, defaultOutputSettings);
+const junos = compileSyntax(dialects.junos, defaultOutputSettings);
 const generic = compileSyntax(dialects.generic, defaultOutputSettings);
 
 describe('bannerStart', () => {
@@ -47,6 +49,23 @@ describe('cleanOutputLines', () => {
 		expect(cleanOutputLines(ios, 'set "open ! quote')).toBe('set "open');
 	});
 
+	it('opens and closes a quoted string only at the edge of a word', () => {
+		expect(cleanOutputLines(ios, 'alias exec p show 5" ! loose "y"')).toBe('alias exec p show 5"');
+		expect(cleanOutputLines(ios, 'set " ! a "b" ! c')).toBe('set "');
+		expect(cleanOutputLines(junos, 'set snmp location "Rack #1"; # note')).toBe(
+			'set snmp location "Rack #1";'
+		);
+	});
+
+	it('treats a value as a word and skips escaped quotes', () => {
+		const value = token(0);
+		expect(cleanOutputLines(ios, `show ${value}" ! note "`)).toBe(`show ${value}"`);
+		expect(cleanOutputLines(ios, `set "a ! b"${value} ! c`)).toBe('set "a');
+		expect(cleanOutputLines(junos, 'set host-name "a \\"b\\" # c" # note')).toBe(
+			'set host-name "a \\"b\\" # c"'
+		);
+	});
+
 	it('keeps banner text as written', () => {
 		expect(cleanOutputLines(ios, ' banner motd ^C\n  Hi ! there\n^C\n hostname x')).toBe(
 			'banner motd ^C\n  Hi ! there\n^C\nhostname x'
@@ -77,6 +96,35 @@ describe('stripBadges', () => {
 
 	it('ends a badge that starts inside quotes at the closing quote', () => {
 		expect(stripBadges(ios, 'set "a !TAG: b" c')).toBe('set "a " c');
+	});
+
+	it('counts only quotes that open or close a string', () => {
+		expect(stripBadges(ios, 'description 19" rack !TODO: confirm "A" side')).toBe(
+			'description 19" rack '
+		);
+		expect(stripBadges(ios, 'set 5" "a !TAG: b" c')).toBe('set 5" "a " c');
+	});
+
+	it('takes the comment a badge starts along with it', () => {
+		expect(stripBadges(ios, 'set " x !TAG: a"b ! c 5"\ndescription a !TAG: b ! c')).toBe(
+			'set " x \ndescription a ! c'
+		);
+		expect(stripBadges(junos, 'set " a #TAG: z "x y" # c "\nset x #TAG: z description # b')).toBe(
+			'set " a \nset x '
+		);
+		expect(stripBadges(ios, '!TODO: fix "the !NOTE: x" later\n! a !TAG: b "c" d')).toBe(
+			'!" later\n! a '
+		);
+	});
+
+	it('keeps a comment line one where comments are sent', () => {
+		const sendsComments = compileSyntax(dialects.ios, {
+			...defaultOutputSettings,
+			stripComments: false
+		});
+		const hashGeneric = compileSyntax(dialects.generic, defaultOutputSettings, '#');
+		expect(stripBadges(sendsComments, '!TODO: fix "the !NOTE: x" later')).toBe('!" later');
+		expect(stripBadges(hashGeneric, '#TODO: check "a #NOTE: b" c')).toBe('#" c');
 	});
 
 	it('keeps badges in banner text but not on its opening and closing lines', () => {

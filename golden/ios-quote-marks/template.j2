@@ -1,0 +1,7 @@
+hostname {{ HOSTNAME }}
+interface GigabitEthernet1/0/1
+ description 19" rack !TODO: confirm "A" side
+alias exec tail show run | include 5" ! loose quote "y"
+event manager applet NOTE
+ action 1.0 syslog msg "Port ! 1" ! dropped
+ action 2.0 syslog msg "a !TAG: b" c

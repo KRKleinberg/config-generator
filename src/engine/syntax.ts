@@ -1,5 +1,6 @@
 import type { Dialect } from './dialect.ts';
 import { stripComments } from './template.ts';
+import { TOKEN_MARK } from './tokens.ts';
 
 export type Leader = Dialect['comment'];
 
@@ -31,6 +32,11 @@ export interface Syntax {
 	readonly badge: RegExp;
 }
 
+// A double-quoted string opens and closes only at the edge of a word or value, so an inch mark (19")
+// opens none. A backslash escapes a quote, as on Junos.
+const EDGE = String.raw`\w${TOKEN_MARK}`;
+export const QUOTED_RE = new RegExp(String.raw`(?<![${EDGE}\\])"(?:[^"\\\n]|\\.)*"(?![${EDGE}])`);
+
 function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -58,7 +64,7 @@ export function compileSyntax(
 		commentLine: new RegExp(`^\\s*${c}`),
 		bareComment: new RegExp(`^\\s*${c}\\s*$`),
 		// A quoted string matches first, so a leader inside one is never a comment.
-		inlineComment: new RegExp(`"[^"\\n]*"|\\s+${c}.*$`, 'g'),
+		inlineComment: new RegExp(`${QUOTED_RE.source}|\\s+${c}.*$`, 'g'),
 		// After whitespace or at line start, so P@ss!NOTE:1 is a value; ends at a leader after whitespace.
 		badge: new RegExp(
 			`(?<![^\\s])${c}[A-Z][A-Z0-9_-]*:[^\\S\\n]*(?!${c})(?:[^\\n${c}]|(?<!\\s)${c})+`,
