@@ -10,7 +10,8 @@
 		"verbatimModuleSyntax": true,
 		"moduleDetection": "force",
 		"noEmit": true,
-		"erasableSyntaxOnly": true
+		"erasableSyntaxOnly": true,
+		"skipLibCheck": true
 	},
 	"include": ["vite.config.ts", "playwright.config.ts", "build", "e2e"]
 }
