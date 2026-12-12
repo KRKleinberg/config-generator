@@ -150,6 +150,20 @@ describe('sectionCards', () => {
 		expect(cards('hostname a\n!!! A\ny').map(([name]) => name)).toEqual(['Setup', 'A']);
 	});
 
+	it('shows Setup when its badges stay in the config', () => {
+		const generic = compileSyntax(dialects.generic, {
+			...defaultOutputSettings,
+			stripBadges: false
+		});
+		const records = recordsFromTemplate(generic, '!NOTE: sent as written\n!!! A\ny', counter());
+		expect(sectionCards(generic, records).map(({ name }) => name)).toEqual(['Setup', 'A']);
+	});
+
+	it('shows no Setup for badges alone when comment lines are stripped', () => {
+		const records = recordsFromTemplate(keepBadges, '!NOTE: a comment line\n!!! A\ny', counter());
+		expect(sectionCards(keepBadges, records).map(({ name }) => name)).toEqual(['A']);
+	});
+
 	it('shows no cards without a named section', () => {
 		expect(cards('hostname a\n!!! Empty\n')).toEqual([]);
 	});
