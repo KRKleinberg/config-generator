@@ -108,7 +108,10 @@
 			setOpen(part, false);
 		} else {
 			setOpen(part, true);
-			covering = hasRoom(part) ? null : part;
+			// A side bar that fits docks beside a covering part. The panel sits under the config, so
+			// one that fits ends the cover.
+			if (!hasRoom(part)) covering = part;
+			else if (part === 'panel') covering = null;
 			fit();
 		}
 	}
