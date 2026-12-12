@@ -556,6 +556,182 @@ test.describe('resizing', () => {
 		expect(await width(primary.part)).toBe(380);
 	});
 
+	async function doubleClickSash(card: Locator, side: 'right' | 'top' = 'right') {
+		const { x, y } = await sash(card, side);
+		await card.page().mouse.dblclick(x, y);
+	}
+
+	test('double-clicking a sash keeps your size when the default size does not fit', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await page.setViewportSize({ width: 800, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(265);
+		await drag(page, await sash(card, 'right'), [{ x: -25 }]);
+		expect(await width(primary.part)).toBe(240);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(240);
+	});
+
+	test('double-clicking the panel sash keeps your height when the default does not fit', async ({
+		page
+	}) => {
+		const panel = page.getByRole('region', { name: 'Panel', exact: true });
+		const height = async () => (await panel.boundingBox())?.height;
+		await page.getByRole('button', { name: 'Panel', exact: true }).click();
+		await page.setViewportSize({ width: size.width, height: 422 });
+		await expect.poll(height).toBe(150);
+		await drag(page, await sash(panel, 'top'), [{ y: 30 }]);
+		expect(await height()).toBe(120);
+
+		await doubleClickSash(panel, 'top');
+		expect(await height()).toBe(150);
+		await doubleClickSash(panel, 'top');
+		expect(await height()).toBe(120);
+	});
+
+	test('double-clicking a sash leaves the docked side bar on the other side its minimum', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const card = primary.part.locator('..');
+		await secondary.button.click();
+		await page.setViewportSize({ width: 1000, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(200);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(259);
+		expect(await width(secondary.part)).toBe(200);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(200);
+		expect(await width(secondary.part)).toBe(200);
+	});
+
+	test('double-clicking back to your size leaves the other side bar its minimum', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const card = primary.part.locator('..');
+		await drag(page, await sash(card, 'right'), [{ x: 420 }]);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await secondary.button.click();
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(539);
+		expect(await width(secondary.part)).toBe(200);
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	test('double-clicking brings back your full size once it fits again', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const card = primary.part.locator('..');
+		await drag(page, await sash(card, 'right'), [{ x: 420 }]);
+		await doubleClickSash(card);
+		await secondary.button.click();
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(539);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(539);
+		await secondary.button.click();
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(700);
+	});
+
+	test('double-clicking at a default that did not fit toggles once it fits', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await page.setViewportSize({ width: 740, height: 500 });
+		await expect.poll(() => width(primary.part)).toBe(205);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(205);
+
+		await page.setViewportSize(size);
+		await afterResize(page);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(205);
+	});
+
+	test('a size dragged to the largest that fits becomes your size', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await page.setViewportSize({ width: 800, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(265);
+		await drag(page, await sash(card, 'right'), [{ x: -25 }]);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+		await drag(page, await sash(card, 'right'), [{ x: -15 }, { x: 0 }]);
+		expect(await width(primary.part)).toBe(265);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+		await page.setViewportSize(size);
+		await afterResize(page);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+	});
+
+	test('a part dragged open at the largest size that fits takes it as your size', async ({
+		page
+	}) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await page.setViewportSize({ width: 800, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(265);
+		await drag(page, await sash(card, 'right'), [{ x: -25 }]);
+		await doubleClickSash(card);
+		await page.getByRole('button', { name: 'Primary Side Bar', exact: true }).click();
+		await expect(primary.part).toBeHidden();
+		await drag(page, await sash(page.getByRole('main'), 'left'), [{ x: 400 }]);
+		expect(await width(primary.part)).toBe(265);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+		await page.setViewportSize(size);
+		await afterResize(page);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(265);
+	});
+
+	test('a drag to a largest size near the default keeps your size', async ({ page }) => {
+		const primary = sideBar(page, 'Primary Side Bar');
+		const card = primary.part.locator('..');
+		await page.setViewportSize({ width: 813, height: size.height });
+		await expect.poll(() => width(primary.part)).toBe(278);
+		await drag(page, await sash(card, 'right'), [{ x: -38 }]);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(278);
+		await drag(page, await sash(card, 'right'), [{ x: -10 }]);
+		await drag(page, await sash(card, 'right'), [{ x: 10 }]);
+
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(240);
+		await page.setViewportSize(size);
+		await afterResize(page);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(280);
+		await doubleClickSash(card);
+		expect(await width(primary.part)).toBe(240);
+	});
+
 	test('the panel grows upward', async ({ page }) => {
 		const panel = page.getByRole('region', { name: 'Panel', exact: true });
 		await page.getByRole('button', { name: 'Panel', exact: true }).click();

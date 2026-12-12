@@ -7,6 +7,7 @@ import {
 	maxSideBarWidth,
 	resize,
 	resizeSideBar,
+	savedAfterDrag,
 	toggleDefaultSize
 } from './layout.ts';
 
@@ -153,15 +154,72 @@ describe('resize', () => {
 });
 
 describe('toggleDefaultSize', () => {
+	const saved = (size: number, cut: number | null = null) => ({ size, cut });
+
 	it('goes to the default size and saves the size the user set', () => {
-		expect(toggleDefaultSize(400, 280, 280)).toEqual({ size: 280, saved: 400 });
+		expect(toggleDefaultSize(400, 280, saved(280), 600)).toEqual({ size: 280, saved: saved(400) });
 	});
 
 	it('goes back to the saved size from near the default', () => {
-		expect(toggleDefaultSize(282, 280, 400)).toEqual({ size: 400, saved: 400 });
+		expect(toggleDefaultSize(282, 280, saved(400), 600)).toEqual({ size: 400, saved: saved(400) });
 	});
 
 	it('stays at the default until a size is saved', () => {
-		expect(toggleDefaultSize(280, 280, 280)).toEqual({ size: 280, saved: 280 });
+		expect(toggleDefaultSize(280, 280, saved(280), 600)).toEqual({ size: 280, saved: saved(280) });
+	});
+
+	it('goes no larger than the maximum, and keeps the size the user set', () => {
+		expect(toggleDefaultSize(240, 280, saved(280), 265)).toEqual({ size: 265, saved: saved(240) });
+		expect(toggleDefaultSize(265, 280, saved(240), 265)).toEqual({ size: 240, saved: saved(240) });
+		expect(toggleDefaultSize(282, 280, saved(700), 539)).toEqual({
+			size: 539,
+			saved: saved(700, 539)
+		});
+	});
+
+	it('keeps a saved size that was cut while the part stays at the cut size', () => {
+		expect(toggleDefaultSize(539, 280, saved(700, 539), 539)).toEqual({
+			size: 280,
+			saved: saved(700, 539)
+		});
+		expect(toggleDefaultSize(539, 280, saved(700, 539), 900).saved).toEqual(saved(700, 539));
+		expect(toggleDefaultSize(280, 280, saved(700, 539), 900)).toEqual({
+			size: 700,
+			saved: saved(700)
+		});
+	});
+
+	it('saves the size of a part that left the cut size', () => {
+		expect(toggleDefaultSize(500, 280, saved(700, 539), 900)).toEqual({
+			size: 280,
+			saved: saved(500)
+		});
+	});
+
+	it('keeps nothing at a default that does not fit until a size is saved', () => {
+		expect(toggleDefaultSize(205, 280, saved(280), 205)).toEqual({ size: 205, saved: saved(280) });
+		expect(toggleDefaultSize(205, 280, saved(280), 900)).toEqual({ size: 280, saved: saved(205) });
+	});
+});
+
+describe('savedAfterDrag', () => {
+	const saved = (size: number, cut: number | null = null) => ({ size, cut });
+
+	it('saves a size dragged to the largest that fits when the default does not fit', () => {
+		expect(savedAfterDrag(15, 265, 280, saved(240), 265)).toEqual(saved(265));
+		expect(savedAfterDrag(23, 263, 280, saved(700, 539), 265)).toEqual(saved(263));
+	});
+
+	it('leaves the saved size to the next double-click anywhere else', () => {
+		expect(savedAfterDrag(10, 250, 280, saved(240), 265)).toEqual(saved(240));
+		expect(savedAfterDrag(20, 280, 280, saved(400), 600)).toEqual(saved(400));
+	});
+
+	it('leaves it where the largest size that fits is near the default', () => {
+		expect(savedAfterDrag(20, 278, 280, saved(240), 278)).toEqual(saved(240));
+	});
+
+	it('ignores a part that moved no more than a double-click can jitter', () => {
+		expect(savedAfterDrag(3, 262, 280, saved(240), 265)).toEqual(saved(240));
 	});
 });
