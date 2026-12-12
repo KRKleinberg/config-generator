@@ -26,6 +26,9 @@ export type SessionRead =
 
 type Json = Record<string, unknown>;
 
+// Older 1.x sessions store "" for a template made in the tool, which 1.x loads under this name.
+const NEW_TEMPLATE_NAME = 'untitled.template.config';
+
 // The parts of a version 1 file this reads, once validateV1 has passed it.
 interface FileV1 {
 	readonly dialect?: DialectId;
@@ -46,6 +49,40 @@ function isJson(value: unknown): value is Json {
 
 function isText(value: unknown): boolean {
 	return value === null || value === undefined || typeof value === 'string';
+}
+
+// 1.x read some definition values loosely, so these take what it could use and give null otherwise.
+function readFlag(value: unknown): boolean | null {
+	if (value === null || value === undefined) return false;
+	if (typeof value === 'boolean') return value;
+	return typeof value === 'string' && /^\s*(?:true|false)?\s*$/i.test(value)
+		? value.trim().toLowerCase() === 'true'
+		: null;
+}
+
+function readNumber(value: unknown): number | null {
+	if (typeof value === 'number') return value;
+	if (typeof value !== 'string' || value.trim() === '') return null;
+	const number = Number(value);
+	return Number.isFinite(number) ? number : null;
+}
+
+function isChoice(value: unknown): boolean {
+	return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+function isDefinition(def: unknown): def is Json {
+	if (!isJson(def) || !isText(def['description'])) return false;
+	const { choices, range } = def;
+	return (
+		(choices === null ||
+			choices === undefined ||
+			(Array.isArray(choices) && choices.every(isChoice))) &&
+		// A range that isn't a list was ignored, but one that is starts with two numbers.
+		(!Array.isArray(range) ||
+			(range.length >= 2 && range.slice(0, 2).every((end) => readNumber(end) !== null))) &&
+		readFlag(def['secret']) !== null
+	);
 }
 
 function validateV1(session: unknown): string | null {
@@ -80,13 +117,7 @@ function validateV1(session: unknown): string | null {
 	}
 	for (const key of ['variableDefs', 'varsFromFile']) {
 		for (const [name, def] of Object.entries(s[key] as Json)) {
-			if (
-				!isJson(def) ||
-				!isText(def['description']) ||
-				!(def['choices'] === null || def['choices'] === undefined || Array.isArray(def['choices']))
-			) {
-				return `Malformed definition for ${name} in ${key}`;
-			}
+			if (!isDefinition(def)) return `Malformed definition for ${name} in ${key}`;
 		}
 	}
 	return null;
@@ -101,13 +132,16 @@ function fieldFromV1(name: string, def: Json): Field {
 		const value = def[key];
 		return typeof value === 'string' ? value : '';
 	};
-	const list = (key: string): string[] | null => {
+	const requires = def['requires'];
+	const choices = Array.isArray(def['choices']) ? def['choices'].map(String) : null;
+	// A number or boolean counts by its truth, as in 1.x, unless it is the default of a dropdown.
+	const scalar = (key: string): string => {
 		const value = def[key];
-		return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : null;
+		if (typeof value !== 'number' && typeof value !== 'boolean') return text(key);
+		return value || (key === 'default' && choices?.includes(String(value))) ? String(value) : '';
 	};
-	const [low, high] = Array.isArray(def['range']) ? (def['range'] as unknown[]) : [];
-	const range: Range | null =
-		typeof low === 'number' && typeof high === 'number' ? [low, high] : null;
+	const [low = null, high = null] = Array.isArray(def['range']) ? def['range'].map(readNumber) : [];
+	const range: Range | null = low !== null && high !== null ? [low, high] : null;
 	const typeName = text('type');
 	let regex: RegExp | null = null;
 	try {
@@ -120,16 +154,19 @@ function fieldFromV1(name: string, def: Json): Field {
 		category: text('category'),
 		description: text('description'),
 		placeholder: text('placeholder'),
-		default: text('default'),
-		required: def['required'] === true,
-		group: text('group') || null,
-		requires: list('requires'),
-		secret: def['secret'] === true,
+		default: scalar('default'),
+		// Any other value counts by its truth, as in 1.x's form.
+		required: readFlag(def['required']) ?? Boolean(def['required']),
+		group: scalar('group') || null,
+		requires: Array.isArray(requires)
+			? requires.filter((item): item is string => typeof item === 'string')
+			: null,
+		secret: readFlag(def['secret']) === true,
 		type: isFieldTypeId(typeName) ? typeName : null,
 		range,
 		regex,
 		error: text('error') || null,
-		choices: list('choices')
+		choices
 	};
 }
 
@@ -157,7 +194,8 @@ export function readSessionV1(text: string, newId: () => number): SessionRead {
 			leader: file.leader === '!' || file.leader === '#' ? file.leader : null,
 			template: lf(file.templateSource),
 			originalTemplate: lf(file.originalTemplateSource),
-			templateFileName: file.templateFileName,
+			templateFileName:
+				file.templateFileName || (file.templateSource === null ? '' : NEW_TEMPLATE_NAME),
 			varsFileName: file.varsFileName,
 			fileFields: fieldsFromV1(file.varsFromFile),
 			fields: fieldsFromV1(file.variableDefs),

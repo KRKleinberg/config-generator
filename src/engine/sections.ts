@@ -134,7 +134,8 @@ export function recordsFromTemplate(
 }
 
 export function recordLines({ baseline, override }: SectionRecord): readonly string[] {
-	return override ?? baseline ?? [];
+	// A record with neither body, which 1.x sessions hold, is an empty line.
+	return override ?? baseline ?? [''];
 }
 
 export function joinRecords(syntax: Syntax, records: readonly SectionRecord[]): string {

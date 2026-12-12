@@ -1223,6 +1223,8 @@ const session = {
 	]
 };
 
+// Loose definition values (" TRUE ", "5") are read as flags and numbers on purpose; see
+// session.test.ts.
 const sessions: unknown[] = [
 	session,
 	{ ...session, dialect: 'generic', leader: '#' },
@@ -1240,7 +1242,10 @@ const sessions: unknown[] = [
 		...session,
 		sections: [{ name: null }, { name: 'B', baselineBody: null, override: '{{ NEW }}' }]
 	},
-	{ ...session, varsFromFile: { BAD: { ...definition, regex: '(' } } }
+	{ ...session, varsFromFile: { BAD: { ...definition, regex: '(' } } },
+	{ ...session, templateFileName: '' },
+	{ ...session, templateFileName: '', templateSource: null, originalTemplateSource: null },
+	{ ...session, variableDefs: { HOST: { ...definition, choices: ['a', 'b'], secret: true } } }
 ];
 
 const invalidSessions: unknown[] = [

@@ -132,6 +132,15 @@ describe('records', () => {
 		expect(joinRecords(ios, records)).toBe('!!! A\n!!! B\nx\n!!! C\ny');
 		expect(joinRecords(ios, edit(records, 1, 'x2\nx3'))).toBe('!!! A\n!!! B\nx2\nx3\n!!! C\ny');
 	});
+
+	it('gives a record with no body an empty line', () => {
+		const records = [
+			{ id: 0, name: null, important: false, baseline: null, override: null },
+			{ id: 1, name: 'A', important: false, baseline: null, override: ['x'] }
+		];
+
+		expect(joinRecords(ios, records)).toBe('\n!!! A\nx');
+	});
 });
 
 describe('sectionCards', () => {
