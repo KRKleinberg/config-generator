@@ -135,6 +135,24 @@ describe('stripBadges', () => {
 		expect(stripBadges(hashGeneric, '#TODO: check "a #NOTE: b" c')).toBe('#" c');
 	});
 
+	it('keeps a banner delimiter that a badge starts on', () => {
+		expect(stripBadges(ios, 'banner motd !\nHi\nx !END: y\nhostname h')).toBe(
+			'banner motd !\nHi\nx !\nhostname h'
+		);
+		expect(stripBadges(ios, 'banner motd !Hi!END: y\nhostname h')).toBe(
+			'banner motd !Hi!\nhostname h'
+		);
+	});
+
+	it('drops the closing delimiter of an opening line whose opening delimiter a badge takes', () => {
+		expect(stripBadges(ios, 'banner motd !NOTE: x !END: y\n hostname h\n!!! A')).toBe(
+			'banner motd \n hostname h\n!!! A'
+		);
+		expect(stripBadges(ios, 'banner login !HI: there!NOTE: later\nhostname h')).toBe(
+			'banner login \nhostname h'
+		);
+	});
+
 	it('keeps badges in banner text but not on its opening and closing lines', () => {
 		expect(stripBadges(ios, 'banner motd ^ !A: x\nHi !B: y\n^ !C: z')).toBe(
 			'banner motd ^ \nHi !B: y\n^ '
