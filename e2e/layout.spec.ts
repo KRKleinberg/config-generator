@@ -222,6 +222,12 @@ test('the workbench fills a wide window without scrolling', async ({ page }) => 
 
 const width = async (locator: Locator) => (await locator.boundingBox())?.width;
 
+// The workbench has seen a new window size by the frame after next.
+const afterResize = (page: Page) =>
+	page.evaluate(
+		'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+	);
+
 function sideBar(page: Page, name: 'Primary Side Bar' | 'Secondary Side Bar') {
 	return {
 		part: page.getByRole('complementary', { name, exact: true }),
@@ -360,6 +366,33 @@ test.describe('parts that do not fit even alone', () => {
 		await page.setViewportSize(size);
 		await expect(page.getByRole('main')).toHaveAccessibleName('Config');
 		await expect(primary.part).toBeVisible();
+	});
+
+	test('keep covering while a side bar opens beside them', async ({ page }) => {
+		const panel = page.getByRole('button', { name: 'Panel', exact: true });
+		const secondary = sideBar(page, 'Secondary Side Bar');
+		const main = page.getByRole('main');
+		await page.setViewportSize({ width: 1280, height: 360 });
+		await afterResize(page);
+		await panel.click();
+		await secondary.button.click();
+		await expect(main).toHaveAccessibleName('Panel');
+		await expect(secondary.part).toBeVisible();
+		await expect(panel).toHaveAttribute('aria-pressed', 'true');
+
+		// The primary side bar has room in this window; the secondary, with its wider frame, has not.
+		const primary = sideBar(page, 'Primary Side Bar');
+		await panel.click();
+		await secondary.button.click();
+		await primary.button.click();
+		await page.setViewportSize({ width: 737, height: size.height });
+		await afterResize(page);
+		await secondary.button.click();
+		await expect(main).toHaveAccessibleName('Secondary Side Bar');
+		await primary.button.click();
+		await expect(main).toHaveAccessibleName('Secondary Side Bar');
+		await expect(primary.part).toBeVisible();
+		await expect(secondary.button).toHaveAttribute('aria-pressed', 'true');
 	});
 
 	test('cover with the panel in a short window', async ({ page }) => {
