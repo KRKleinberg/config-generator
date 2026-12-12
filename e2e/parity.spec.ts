@@ -588,6 +588,7 @@ const varsFiles = [
 	'[A]\ntype = int\ntype = vlan\ndefault = 1\ndefault =\n',
 	"[A]\nerror = \"x\nplaceholder = '\nregex = \"x'\ndescription = 'x'\n",
 	'[bad name]\n[-x]\n[ ]\n[  A.b-c  ]\n[x y] # z\n[x y]\n',
+	'[ \r ]\n[\rA\u2028]\ndefault = 1\n',
 	'[A]\ntype = int\n[B]\n[A]\ndefault = 1\n[C]\n[C]\n',
 	'[A]\r\ndescription = Port "#1" uplink # note\r\nplaceholder = Don\'t # x\r\ndefault = 1\r\n[B]\r\n',
 	'  [A]  \n\tdefault\t=\t1\t\n# [B]\n  # x\ndescription = a # b # c\n',

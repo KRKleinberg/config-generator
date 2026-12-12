@@ -63,6 +63,34 @@ describe('parseVarsFile', () => {
 		]);
 	});
 
+	it('reads a header to its last bracket, trimmed', () => {
+		const { entries, issues } = parseVarsFile('  [  A.b-c  ]  \n[a]b]\n[ ]\n[]\n');
+		expect([...entries.keys()]).toEqual(['A.b-c', 'a]b', ' ']);
+		expect(issues.map(({ line, severity }) => [line, severity])).toEqual([
+			[2, 'warning'],
+			[3, 'warning'],
+			[4, 'error']
+		]);
+	});
+
+	it('lets line breaks pad a header name but not split it', () => {
+		const { entries, issues } = parseVarsFile('[\rA\u2028]\n[ \r ]\n[a\rb]\n[\u2029]\n');
+		expect([...entries.keys()]).toEqual(['A', ' ']);
+		expect(issues.map(({ line, message }) => [line, message])).toEqual([
+			[2, "Invalid variable name ' ' (only letters, digits, `_`, `.`, `-`)"],
+			[3, 'Unrecognized syntax'],
+			[4, 'Unrecognized syntax']
+		]);
+	});
+
+	it('reads a long unclosed header quickly', () => {
+		const started = performance.now();
+		const { entries, issues } = parseVarsFile(`[${' '.repeat(4000)}x\n`);
+		expect(performance.now() - started).toBeLessThan(100);
+		expect(entries.size).toBe(0);
+		expect(issues).toEqual([{ line: 1, severity: 'error', message: 'Unrecognized syntax' }]);
+	});
+
 	it('lets a repeated variable replace the first one in its place', () => {
 		const { entries, issues } = parseVarsFile('[A]\ntype = int\n[B]\n[A]\ndefault = 1\n');
 
