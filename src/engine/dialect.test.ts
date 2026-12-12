@@ -14,6 +14,32 @@ describe('dialects', () => {
 		expect(freeform.test('hostname sw1')).toBe(false);
 	});
 
+	it('sends an IOS keyword as written after any run of whitespace', () => {
+		const { freeform } = dialects.ios;
+
+		for (const line of [
+			'enable  secret a ! b',
+			'username  admin secret x',
+			'username\tadmin secret x',
+			' key  7 0822 ! x',
+			'snmp-server user  u g v3',
+			'server-private  10.0.0.1 key x',
+			'10  remark a ! b'
+		]) {
+			expect(freeform.test(line), line).toBe(true);
+		}
+		expect(freeform.test('enable  ! x')).toBe(false);
+	});
+
+	it('reads an IOS key chain as a command, not a key', () => {
+		const { freeform } = dialects.ios;
+
+		expect(freeform.test('key chain OSPF ! area 0')).toBe(false);
+		expect(freeform.test(' KEY  CHAIN x')).toBe(false);
+		expect(freeform.test(' key 7 0822 ! x')).toBe(true);
+		expect(freeform.test(' key Chain-Pass ! rotate')).toBe(true);
+	});
+
 	it('captures the IOS banner delimiter from the opening line', () => {
 		expect(dialects.ios.banner?.start.exec('banner motd ^')?.[1]).toBe('^');
 	});

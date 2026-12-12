@@ -1,0 +1,10 @@
+hostname sw-01
+enable  secret 0 Enable1
+username  admin privilege 15 secret 0 Secret1
+snmp-server user  monitor RO v3
+key chain OSPF ! dropped
+key 1
+key-string Ospf1
+tacacs server TAC1
+address ipv4 192.0.2.10
+key  Tacacs1

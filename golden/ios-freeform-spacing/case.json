@@ -1,0 +1,12 @@
+{
+	"dialect": "ios",
+	"values": {
+		"HOSTNAME": "sw-01",
+		"ENABLE": "Enable1",
+		"USER": "admin",
+		"SECRET": "Secret1",
+		"SNMP_USER": "monitor",
+		"KEY": "Ospf1",
+		"TAC_KEY": "Tacacs1"
+	}
+}

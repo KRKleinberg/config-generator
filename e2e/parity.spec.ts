@@ -246,6 +246,17 @@ const setups: [DialectId, syntax.Leader | null][] = [
 	['generic', '#']
 ];
 
+// IOS keywords take any run of whitespace before their argument, and a key chain isn't free-form,
+// on purpose; see dialect.test.ts.
+const legacyFreeform = (freeform: RegExp): string =>
+	String(freeform)
+		.replace(
+			String.raw`key\s+(?!chain\s)|enable\s+|username\s+`,
+			String.raw`key\s|enable\s|username\s`
+		)
+		.replace(String.raw`user\s+)`, String.raw`user\s)`)
+		.replace(String.raw`server-private\s+`, String.raw`server-private\s`);
+
 test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) => {
 	await page.goto(legacy);
 	const expected = await page.evaluate(
@@ -277,7 +288,7 @@ test('dialect syntax compiles exactly as in the legacy tool', async ({ page }) =
 			compiled.comment,
 			compiled.stripsComments,
 			compiled.stripsIndent,
-			String(compiled.freeform),
+			legacyFreeform(compiled.freeform),
 			String(compiled.section),
 			String(compiled.commentLine),
 			String(compiled.bareComment),
