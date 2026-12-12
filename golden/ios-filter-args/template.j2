@@ -1,0 +1,2 @@
+hostname {{ [SITE, ROLE, NUMBER] | join }}
+snmp-server contact {{ CONTACT | default("NOC, see \"show users\"") }}

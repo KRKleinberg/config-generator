@@ -31,6 +31,14 @@ describe('templateIssues', () => {
 		]);
 	});
 
+	it('asks for the separator of a join', () => {
+		expect(
+			templateIssues("{{ [A, B] | join }}\n{{ [A, B] | join(',') }}\n{{ [A, B] | join('') }}\n")
+		).toEqual([
+			"`join` without a separator in `{{ [A, B] | join }}` joins with nothing; write `join(',')` or `join('')`"
+		]);
+	});
+
 	it('flags invalid expressions and conditions', () => {
 		expect(templateIssues("{{ LOG HOST }}\n{% if A == 'x' %}\n{% endif %}\n")).toEqual([
 			'Invalid variable expression `{{ LOG HOST }}`',

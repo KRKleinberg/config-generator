@@ -122,6 +122,8 @@ const values: Record<string, string> = {
 	PIPE: 'x|y'
 };
 
+// join without an argument and escapes in quoted arguments differ on purpose; see
+// golden/ios-filter-args.
 const expressions = [
 	'HOST',
 	' HOST ',
@@ -140,7 +142,6 @@ const expressions = [
 	"[A, B] | join(' | ')",
 	'[C, MISSING] | default("none")',
 	'[C] | join',
-	'[A, B] | join',
 	'[A, B] | upper | join("-")',
 	'HOST | uppr',
 	'HOST | join(",")',
@@ -485,8 +486,9 @@ test('paste warnings match the legacy tool', async ({ page }) => {
 });
 
 // Filter checks and tags quoted as written are new, and 1.x names only the first unsupported tag;
-// see golden/ios-template-issues and golden/ios-tag-forms.
-const newCheck = /^(?:Unsupported|Empty) filter |^Unsupported tag `(?!\{% [\w-]+ %\}`$)/;
+// see golden/ios-template-issues, golden/ios-tag-forms and golden/ios-filter-args.
+const newCheck =
+	/^(?:Unsupported|Empty) filter |^Unsupported tag `(?!\{% [\w-]+ %\}`$)|^`join` without/;
 const checkTemplates = [
 	...templates,
 	...expressions.map((content) => `hostname {{${content}}}\n`),
