@@ -366,6 +366,7 @@
 	style:--size-secondary-side-bar="{partSizes.secondarySideBar}px"
 	style:--size-panel="{partSizes.panel}px"
 	style:--size-gap="{sizes.gap}px"
+	style:--size-line="{sizes.line}px"
 	style:cursor={drag && (drag.part === 'panel' ? 'ns-resize' : 'ew-resize')}
 	class:resizing={drag !== null}
 	class:grips={gripsShown}
@@ -599,14 +600,14 @@
 	.card {
 		overflow: hidden;
 		background: var(--color-surface);
-		border: 1px solid var(--color-line);
+		border: var(--size-line) solid var(--color-line);
 		border-radius: var(--radius-card);
 	}
 
-	/* Parts that share a card are split by the line color showing through a 1px gap. */
+	/* Parts that share a card are split by the line color showing through a gap. */
 	.primary,
 	.editor {
-		gap: 1px;
+		gap: var(--size-line);
 		background: var(--color-line);
 	}
 

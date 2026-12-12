@@ -26,4 +26,17 @@ for (const file of ['config-generator.html', 'config-generator-readable.html']) 
 		expect(errors).toEqual([]);
 		expect(requests).toEqual([]);
 	});
+
+	test(`${file} keeps hidden="until-found" content findable`, async ({ page }) => {
+		await page.goto(app);
+
+		await page.evaluate(
+			"document.body.append(Object.assign(document.createElement('div'), { id: 'findable', hidden: 'until-found' }))"
+		);
+
+		const findable = page.locator('#findable');
+		await expect(findable).toHaveAttribute('hidden', 'until-found');
+		await expect(findable).toHaveCSS('display', 'block');
+		await expect(findable).toHaveCSS('content-visibility', 'hidden');
+	});
 }

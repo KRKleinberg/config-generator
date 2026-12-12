@@ -15,6 +15,7 @@
 	--color-grip: #d1d5da66;
 
 	--font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+	/* In px like the bar heights and part sizes, so text cannot outgrow them; zoom scales them all. */
 	--font-size-ui: 13px;
 
 	--size-top-bar: 36px;
