@@ -11,7 +11,7 @@ export interface Problem {
 	readonly severity: Severity;
 	readonly code: string;
 	readonly message: string;
-	readonly location?: SourceLocation;
+	readonly location?: SourceLocation | undefined;
 }
 
 export function formatProblem({ severity, code, message, location }: Problem): string {

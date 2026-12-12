@@ -1,5 +1,6 @@
 import { bannerCloses, bannerStart, commandPart } from './output.ts';
 import type { Syntax } from './syntax.ts';
+import { everyMatch } from './text.ts';
 import { TOKEN_RE } from './tokens.ts';
 
 export interface PasteWarning {
@@ -76,7 +77,9 @@ export function pasteWarnings(
 		// expressions sent as written.
 		const unrenderedCount =
 			(command.match(SYNTAX_RE)?.length ?? 0) +
-			(command.match(TOKEN_RE) ?? []).filter((placeholder) => unrendered.has(placeholder)).length;
+			(command.match(everyMatch(TOKEN_RE)) ?? []).filter((placeholder) =>
+				unrendered.has(placeholder)
+			).length;
 		for (let n = 0; n < unrenderedCount; n++) {
 			add(i, 'Unrendered template syntax; the device will reject it');
 		}
@@ -86,7 +89,9 @@ export function pasteWarnings(
 			// A value holding the delimiter ends the banner early on the device.
 			const early =
 				fixedDelimiter === null
-					? (rest.match(TOKEN_RE) ?? []).some((token) => restore(token).includes(banner))
+					? (rest.match(everyMatch(TOKEN_RE)) ?? []).some((token) =>
+							restore(token).includes(banner)
+						)
 					: sent.trim() === fixedDelimiter && command.trim() !== fixedDelimiter;
 			if (early) {
 				add(

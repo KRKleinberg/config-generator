@@ -1,4 +1,5 @@
 import { QUOTED_RE, type Syntax } from './syntax.ts';
+import { everyMatch } from './text.ts';
 import { TOKEN_MARK, TOKEN_RE } from './tokens.ts';
 
 export interface BannerStart {
@@ -39,7 +40,7 @@ function dropsInlineComment(syntax: Syntax, line: string, withoutBadges = line):
 	if (!syntax.stripsComments || syntax.section.test(line) || syntax.commentLine.test(line)) {
 		return false;
 	}
-	const command = withoutBadges.replace(syntax.inlineComment, (match) =>
+	const command = withoutBadges.replace(everyMatch(syntax.inlineComment), (match) =>
 		match.startsWith('"') ? '""' : match.slice(0, match.search(/\S/))
 	);
 	return !syntax.freeform.test(command.replace(WORD_VALUE_RE, '0'));
@@ -49,7 +50,9 @@ export function commandPart(syntax: Syntax, line: string): string {
 	if (syntax.section.test(line)) return '';
 	if (syntax.stripsComments && syntax.commentLine.test(line)) return '';
 	if (!dropsInlineComment(syntax, line)) return line;
-	return line.replace(syntax.inlineComment, (match) => (match.startsWith('"') ? match : ''));
+	return line.replace(everyMatch(syntax.inlineComment), (match) =>
+		match.startsWith('"') ? match : ''
+	);
 }
 
 export function cleanOutputLines(syntax: Syntax, text: string): string {
@@ -114,7 +117,7 @@ export function revealBanners(
 	const split = (line: string): Part[] => {
 		const parts: Part[] = [];
 		let next = 0;
-		for (const { 0: raw, index } of line.matchAll(TOKEN_RE)) {
+		for (const { 0: raw, index } of line.matchAll(everyMatch(TOKEN_RE))) {
 			if (index > next) parts.push({ raw: line.slice(next, index), value: null });
 			parts.push({ raw, value: value(raw) });
 			next = index + raw.length;
@@ -219,7 +222,7 @@ export function stripBadges(syntax: Syntax, text: string): string {
 	const fixedDelimiter = syntax.dialect.banner?.delimiter ?? null;
 	// Strings are found on the line as written, so removing a badge never changes how quotes pair.
 	const cut = (line: string, from = 0, to = line.length, commandLine = false): string => {
-		const strings = [...line.matchAll(new RegExp(QUOTED_RE, 'g'))].map(({ 0: quoted, index }) => ({
+		const strings = [...line.matchAll(everyMatch(QUOTED_RE))].map(({ 0: quoted, index }) => ({
 			start: index,
 			end: index + quoted.length
 		}));
@@ -227,7 +230,7 @@ export function stripBadges(syntax: Syntax, text: string): string {
 		let kept = '';
 		let next = from;
 		let comment = -1;
-		for (const { 0: badge, index } of line.slice(from, to).matchAll(syntax.badge)) {
+		for (const { 0: badge, index } of line.slice(from, to).matchAll(everyMatch(syntax.badge))) {
 			const start = from + index;
 			let end = start + badge.length;
 			const string = within(start);

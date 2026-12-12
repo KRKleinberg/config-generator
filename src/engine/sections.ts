@@ -1,6 +1,7 @@
 import { bannerCloses, bannerStart, stripBadges } from './output.ts';
 import type { Syntax } from './syntax.ts';
 import { stripComments } from './template.ts';
+import { everyMatch } from './text.ts';
 
 export interface Section {
 	/** null for the lines before the first marker. */
@@ -161,7 +162,7 @@ export function sectionCards(syntax: Syntax, records: readonly SectionRecord[]):
 			// comment line, so stripping comments drops it too.
 			const shown = stripComments(body);
 			const dropsBadges = syntax.stripsBadges || syntax.stripsComments;
-			if ((dropsBadges ? shown.replace(syntax.badge, '') : shown).trim()) {
+			if ((dropsBadges ? shown.replace(everyMatch(syntax.badge), '') : shown).trim()) {
 				cards.push({ id, name: 'Setup', important: false, body, edited, setup: true });
 			}
 			continue;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	EXPRESSION_RE,
 	evaluateExpression,
 	expressionVariables,
 	parseExpression,
@@ -14,6 +15,12 @@ const values = new Map([
 	['B', ''],
 	['C', 'c']
 ]);
+
+describe('EXPRESSION_RE', () => {
+	it('gives the same answer on every call', () => {
+		expect([EXPRESSION_RE.test('{{ A }}'), EXPRESSION_RE.test('{{ A }}')]).toEqual([true, true]);
+	});
+});
 
 describe('parseExpression', () => {
 	it('splits the base from its filters', () => {

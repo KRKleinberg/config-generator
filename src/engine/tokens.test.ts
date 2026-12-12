@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { restoreTokens, token } from './tokens.ts';
+import { restoreTokens, token, TOKEN_RE } from './tokens.ts';
 
 describe('token', () => {
 	it('holds no ASCII digit, whitespace or word character', () => {
 		for (const index of [0, 7, 10, 305, 1234567890]) expect(token(index)).not.toMatch(/[\w\s]/);
+	});
+
+	it('is found the same way on every call', () => {
+		expect([TOKEN_RE.test(token(3)), TOKEN_RE.test(token(3))]).toEqual([true, true]);
 	});
 });
 
