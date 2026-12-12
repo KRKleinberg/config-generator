@@ -174,9 +174,9 @@
 	.palette {
 		inset: auto;
 		position-area: center span-bottom;
-		width: min(600px, calc(100vw - 8px));
+		width: min(var(--size-palette), calc(100vw - 8px));
 		margin: 0;
-		padding: 4px;
+		padding: var(--size-card-inset);
 		color: var(--color-text);
 		background: var(--color-raised-glass);
 		backdrop-filter: var(--glass-filter);
@@ -289,7 +289,7 @@
 		text-box: trim-both cap alphabetic;
 		align-content: center;
 		border: 1px solid var(--color-raised-line);
-		border-radius: 3px;
+		border-radius: var(--radius-key);
 	}
 
 	.empty {

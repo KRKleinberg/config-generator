@@ -94,6 +94,20 @@ test('arrow keys leave the caret alone when nothing is listed', async ({ page })
 	await expect(input(page)).toHaveValue('>zzz!');
 });
 
+test('rows show the hand cursor, and the pointer selects text in the field', async ({ page }) => {
+	await page.keyboard.press('F1');
+	await expect(options(page).first()).toHaveCSS('cursor', 'pointer');
+	await page.keyboard.type('primary');
+	const box = await input(page).boundingBox();
+	if (!box) throw new Error('The field is hidden');
+	await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 1, box.y + box.height / 2, { steps: 4 });
+	await page.mouse.up();
+	await page.keyboard.type('panel');
+	await expect(input(page)).toHaveValue('panel');
+});
+
 test('holding Enter runs nothing more', async ({ page }) => {
 	await page.keyboard.press('F1');
 	await page.keyboard.type('primary');

@@ -11,11 +11,13 @@
 		display: none !important;
 	}
 
+	/* Labels and menus are not text to select; text fields still are. */
 	html {
 		background: var(--color-surface);
 		color: var(--color-text);
 		font-family: var(--font-ui);
 		font-size: var(--font-size-ui);
+		user-select: none;
 	}
 
 	body {
