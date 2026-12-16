@@ -13,10 +13,20 @@
 	--color-match: #60a5fa;
 	--color-sash: var(--color-focus);
 	--color-grip: #d1d5da66;
+	--color-line-number: #6e7681;
+	--color-current-line: #6e768126;
+	--color-selection: #2563eb80;
+	--color-selection-inactive: #2563eb40;
+	--color-scrollbar: #79797966;
+	--color-scrollbar-hover: #646464b3;
+	--color-scrollbar-active: #bfbfbf66;
 
 	--font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 	/* In px like the bar heights and part sizes, so text cannot outgrow them; zoom scales them all. */
 	--font-size-ui: 13px;
+	--font-code: 'Cascadia Mono', Consolas, monospace;
+	--font-size-code: 14px;
+	--line-height-code: 19px;
 
 	--size-top-bar: 36px;
 	--size-tab-bar: 32px;

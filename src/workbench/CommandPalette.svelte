@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { keyParts, keySeparator, type Command, type Mode } from './commands.ts';
+	import type { Command, Mode } from './commands.ts';
+	import Keys from './Keys.svelte';
 	import { fuzzyMatch, highlight, type Segment } from './match.ts';
 
 	let { commands, modes }: { commands: readonly Command[]; modes: readonly Mode[] } = $props();
@@ -14,7 +15,6 @@
 		choose: () => void;
 	}
 
-	const separator = keySeparator();
 	const historySize = 50;
 
 	let popover = $state<HTMLDialogElement>();
@@ -151,15 +151,7 @@
 					{/each}
 					{#if row.prefix}<span class="prefix">{row.prefix}</span>{/if}
 				</span>
-				{#if row.keys}
-					<span class="keys">
-						{#each keyParts(row.keys) as key, at (at)}
-							{#if at > 0 && separator}<span class="separator">{separator}</span>{/if}<kbd>
-								{key}
-							</kbd>
-						{/each}
-					</span>
-				{/if}
+				{#if row.keys}<span class="keys"><Keys keys={row.keys} /></span>{/if}
 				{#if row.group}<span class="group">{row.group}</span>{/if}
 			</li>
 		{/each}
@@ -245,8 +237,7 @@
 
 	/* Trimmed to the capitals, so text sits in the middle of its box whatever the font. */
 	.label,
-	.group,
-	.separator {
+	.group {
 		text-box: trim-both cap alphabetic;
 	}
 
@@ -272,24 +263,7 @@
 	}
 
 	.keys {
-		display: flex;
-		gap: 2px;
-		align-items: center;
 		color: var(--color-text-muted);
-	}
-
-	kbd {
-		box-sizing: border-box;
-		min-width: 12px;
-		height: 18px;
-		padding: 0 4px;
-		font: inherit;
-		font-size: 11px;
-		text-align: center;
-		text-box: trim-both cap alphabetic;
-		align-content: center;
-		border: 1px solid var(--color-raised-line);
-		border-radius: var(--radius-key);
 	}
 
 	.empty {
