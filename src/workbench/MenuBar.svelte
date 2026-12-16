@@ -218,7 +218,8 @@
 	}
 
 	function onWindowFocusIn(event: FocusEvent) {
-		const target = event.target;
+		// The element that took focus, also when it sits in a shadow root.
+		const [target] = event.composedPath();
 		if (!(target instanceof HTMLElement) || bar?.contains(target)) return;
 		if (!target.closest('[popover]')) returnTo = target;
 	}

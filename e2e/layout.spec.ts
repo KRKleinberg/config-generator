@@ -27,7 +27,7 @@ test('opens with only the primary side bar shown', async ({ page }) => {
 test('labels cannot be selected, with the keyboard or the pointer', async ({ page }) => {
 	await page.keyboard.press('Control+A');
 	expect(await page.evaluate('getSelection().toString()')).toBe('');
-	await page.getByRole('main', { name: 'Config' }).getByText('Config').dblclick();
+	await page.getByRole('main', { name: 'Config' }).getByText('Open File').dblclick();
 	expect(await page.evaluate('getSelection().toString()')).toBe('');
 	await sideBar(page, 'Primary Side Bar').part.click({ clickCount: 3 });
 	expect(await page.evaluate('getSelection().toString()')).toBe('');

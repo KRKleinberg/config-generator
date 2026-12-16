@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 const app = pathToFileURL(path.resolve(import.meta.dirname, '../dist/config-generator.html')).href;
 
 const commands = [
+	'File: Open File... Ctrl+O',
 	'View: Show All Commands Ctrl+Shift+P',
 	'View: Toggle Panel Ctrl+J',
 	'View: Toggle Primary Side Bar Ctrl+B',
@@ -79,8 +80,8 @@ test('arrow keys pick a command and Enter runs it', async ({ page }) => {
 	await page.keyboard.press('ArrowUp');
 	await expect(options(page).last()).toHaveAttribute('aria-selected', 'true');
 	await page.keyboard.press('ArrowUp');
-	await expect(options(page).nth(2)).toHaveAttribute('aria-selected', 'true');
-	await expect(input(page)).toHaveAttribute('aria-activedescendant', 'palette-option-2');
+	await expect(options(page).nth(3)).toHaveAttribute('aria-selected', 'true');
+	await expect(input(page)).toHaveAttribute('aria-activedescendant', 'palette-option-3');
 	await page.keyboard.press('Enter');
 	await expect(input(page)).toBeHidden();
 	await expect(button(page, 'Primary Side Bar')).toHaveAttribute('aria-pressed', 'false');
@@ -159,7 +160,8 @@ test('commands run from the palette come first, as recently used', async ({ page
 	await expect(options(page)).toHaveText([
 		'View: Toggle Panel Ctrl+J recently used',
 		'View: Toggle Primary Side Bar Ctrl+B',
-		'View: Show All Commands Ctrl+Shift+P other commands',
+		'File: Open File... Ctrl+O other commands',
+		'View: Show All Commands Ctrl+Shift+P',
 		'View: Toggle Secondary Side Bar Ctrl+Alt+B'
 	]);
 	await page.keyboard.type('sec');

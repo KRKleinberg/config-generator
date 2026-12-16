@@ -4,6 +4,8 @@
 	import icon24 from './assets/app-icon-24.png';
 	import icon32 from './assets/app-icon-32.png';
 	import iconVector from './assets/app-icon.svg';
+	import { log } from './core/log.ts';
+	import { tick } from 'svelte';
 	import { devicePixelRatio } from 'svelte/reactivity/window';
 	import {
 		ariaKeys,
@@ -14,6 +16,8 @@
 		type Mode
 	} from './workbench/commands.ts';
 	import CommandPalette from './workbench/CommandPalette.svelte';
+	import ConfigView from './workbench/ConfigView.svelte';
+	import Keys from './workbench/Keys.svelte';
 	import MenuBar from './workbench/MenuBar.svelte';
 	import type { Menu } from './workbench/menus.ts';
 	import {
@@ -34,6 +38,7 @@
 		type SavedSize,
 		type SideBar
 	} from './workbench/layout.ts';
+	import { previewConfig } from './workbench/preview.ts';
 
 	// Open side bars, least recently used first.
 	let sideBars = $state<SideBar[]>(['primarySideBar']);
@@ -314,6 +319,35 @@
 
 	let palette = $state<{ open: (source: HTMLElement, text: string) => void }>();
 	let search = $state<HTMLElement>();
+	let fileInput = $state<HTMLInputElement>();
+	let configView = $state<{ focus: () => void }>();
+	// The template file open in the Config card, kept in memory only.
+	let opened = $state<{ name: string; config: string } | null>(null);
+
+	const openFile: Command = {
+		category: 'File',
+		label: 'Open File...',
+		keys: [platformKeys('Mod+O')],
+		run: () => fileInput?.click()
+	};
+
+	// A file opened while another is open takes its place.
+	async function openTemplate(input: HTMLInputElement) {
+		const [file] = input.files ?? [];
+		// Lets the same file be chosen again, to read it again.
+		input.value = '';
+		if (!file) return;
+		try {
+			opened = { name: file.name, config: previewConfig(await file.text()) };
+		} catch (error) {
+			log.error(`Could not open ${file.name}`, error);
+			return;
+		}
+		// The config shows the file, so a part covering it closes.
+		if (covering) toggle(covering);
+		await tick();
+		configView?.focus();
+	}
 
 	const showAllCommands: Command = {
 		category: 'View',
@@ -335,9 +369,16 @@
 		secondarySideBar: toggleCommand('secondarySideBar')
 	};
 
-	const commands: Command[] = [...Object.values(toggleCommands), showAllCommands];
+	const commands: Command[] = [openFile, ...Object.values(toggleCommands), showAllCommands];
+
+	// What an empty Config card suggests, as VS Code's empty editor does.
+	const hints = [
+		{ label: 'Open File', command: openFile },
+		{ label: 'Show All Commands', command: showAllCommands }
+	];
 
 	const menus: Menu[] = [
+		{ label: '&File', groups: [[{ label: '&Open File...', command: openFile }]] },
 		{
 			label: '&View',
 			groups: [
@@ -500,8 +541,40 @@
 		{@render sash('primarySideBar')}
 		<div class="center" hidden={covering !== null && covering !== 'panel'}>
 			<main class="card editor" aria-label="Config" hidden={covering === 'panel'}>
-				<div class="tabs">Tabs</div>
-				<div class="config">Config</div>
+				<div class="tabs">
+					{#if opened}
+						<div class="tab-list" role="tablist" aria-label="Open Files">
+							<div
+								class="tab"
+								id="config-tab"
+								role="tab"
+								aria-selected="true"
+								aria-controls="config-panel"
+							>
+								<span>{opened.name}</span>
+							</div>
+						</div>
+					{/if}
+				</div>
+				{#if opened}
+					<div class="config" id="config-panel" role="tabpanel" aria-labelledby="config-tab">
+						<ConfigView text={opened.config} bind:this={configView} />
+					</div>
+				{:else}
+					<div class="config">
+						<dl class="hint">
+							{#each hints as { label, command } (label)}
+								{@const [keys] = command.keys}
+								<div>
+									<dt>{label}</dt>
+									<dd>
+										{#if keys}<Keys {keys} />{/if}
+									</dd>
+								</div>
+							{/each}
+						</dl>
+					</div>
+				{/if}
 			</main>
 			{@render sash('panel')}
 			<section
@@ -533,6 +606,12 @@
 		</div>
 	</div>
 	<footer class="status-bar">Status bar</footer>
+	<input
+		type="file"
+		hidden
+		bind:this={fileInput}
+		onchange={(event) => void openTemplate(event.currentTarget)}
+	/>
 </div>
 
 <style>
@@ -692,14 +771,73 @@
 
 	.activity-bar,
 	.primary-side-bar,
-	.tabs,
-	.config,
 	.panel,
 	.secondary-side-bar,
 	.status-bar {
 		display: grid;
 		place-items: center;
 		background: var(--color-surface);
+	}
+
+	.tabs,
+	.config {
+		min-width: 0;
+		background: var(--color-surface);
+	}
+
+	.tab-list {
+		display: flex;
+		min-width: 0;
+	}
+
+	/* One line taller than the tab bar, so it covers the line under it and joins the config. */
+	.tab {
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		height: calc(var(--size-tab-bar) + var(--size-line));
+		padding: 0 12px;
+		color: var(--color-text);
+		white-space: nowrap;
+		background: var(--color-surface);
+		border-right: var(--size-line) solid var(--color-line);
+	}
+
+	.tab span {
+		min-width: 0;
+		overflow-x: clip;
+		text-overflow: ellipsis;
+		text-box: trim-both cap alphabetic;
+	}
+
+	.config {
+		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	}
+
+	/* Labels right-aligned against their keys, as on VS Code's empty editor. */
+	.hint {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: 8px 12px;
+		place-self: center;
+		align-items: center;
+		margin: 0;
+		color: var(--color-text-muted);
+	}
+
+	.hint div {
+		display: contents;
+	}
+
+	.hint dt {
+		text-align: right;
+		text-box: trim-both cap alphabetic;
+	}
+
+	.hint dd {
+		margin: 0;
 	}
 
 	.activity-bar {

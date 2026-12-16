@@ -141,7 +141,8 @@ test('menus and the Command Palette round their corners parallel to the rows ins
 	page
 }) => {
 	await page.getByRole('menuitem', { name: 'View' }).click();
-	await expectParallel(page, '[role=menu]', '[role=menu] [aria-keyshortcuts]', 'Bottom', true);
+	const menu = '[role=menu]:popover-open';
+	await expectParallel(page, menu, `${menu} [aria-keyshortcuts]`, 'Bottom', true);
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 

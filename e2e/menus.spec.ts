@@ -11,6 +11,8 @@ const items = [
 	'Panel Ctrl+J'
 ];
 
+const file = (page: Page) => page.getByRole('menuitem', { name: 'File', exact: true });
+const fileMenu = (page: Page) => page.getByRole('menu', { name: 'File' });
 const view = (page: Page) => page.getByRole('menuitem', { name: 'View' });
 const menu = (page: Page) => page.getByRole('menu', { name: 'View' });
 const item = (page: Page, name: string) =>
@@ -35,6 +37,16 @@ test('View lists its commands with their keys, and checks the parts that show', 
 	await expect(item(page, 'Panel')).toHaveAttribute('aria-checked', 'false');
 	await expect(item(page, 'Panel')).toHaveAttribute('aria-keyshortcuts', 'Control+J');
 	await expect(view(page)).toHaveAttribute('aria-keyshortcuts', 'Alt+V');
+});
+
+test('File lists Open File with its keys', async ({ page }) => {
+	await file(page).click();
+	await expect(fileMenu(page).locator('[role^="menuitem"]')).toHaveText(['Open File... Ctrl+O']);
+	await expect(fileMenu(page).getByRole('menuitem')).toHaveAttribute(
+		'aria-keyshortcuts',
+		'Control+O'
+	);
+	await expect(file(page)).toHaveAttribute('aria-keyshortcuts', 'Alt+F');
 });
 
 test('View and its items show the hand cursor', async ({ page }) => {
@@ -85,14 +97,17 @@ test('focus goes back where it was after a switch to another window and back', a
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
 	await button(page, 'Panel').focus();
-	for (const key of ['F10', 'Alt+V']) {
+	for (const [key, title] of [
+		['F10', file(page)],
+		['Alt+V', view(page)]
+	] as const) {
 		await page.keyboard.press(key);
 		const other = await context.newPage();
 		await expect.poll(() => page.evaluate('document.hasFocus()')).toBe(false);
 		await page.bringToFront();
 		await other.close();
-		await expect(menu(page)).toBeHidden();
-		await expect(view(page)).toBeFocused();
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		await expect(title).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(button(page, 'Panel')).toBeFocused();
 	}
@@ -281,12 +296,13 @@ test('Alt or F10 moves focus to the menu bar, and again back', async ({ page }) 
 	await button(page, 'Panel').focus();
 	for (const key of ['Alt', 'F10']) {
 		await page.keyboard.press(key);
-		await expect(view(page)).toBeFocused();
-		await expect(menu(page)).toBeHidden();
+		await expect(file(page)).toBeFocused();
+		await expect(fileMenu(page)).toBeHidden();
 		await page.keyboard.press(key);
 		await expect(button(page, 'Panel')).toBeFocused();
 	}
 	await page.keyboard.press('Alt');
+	await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('ArrowUp');
 	await expect(item(page, 'Panel')).toBeFocused();
 	await page.keyboard.press('Alt');
@@ -340,14 +356,14 @@ test('in a short window the menu stays under View and scrolls', async ({ page })
 	expect(box.y + box.height).toBeLessThanOrEqual(100);
 });
 
-test('Tab reaches View before Search, and Enter opens it', async ({ page }) => {
+test('Tab reaches the menu bar before Search, and Enter opens File', async ({ page }) => {
 	await page.keyboard.press('Tab');
-	await expect(view(page)).toBeFocused();
+	await expect(file(page)).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect(item(page, 'Command Palette...')).toBeFocused();
+	await expect(fileMenu(page).getByRole('menuitem')).toBeFocused();
 	await page.keyboard.press('Shift+Tab');
-	await expect(menu(page)).toBeHidden();
-	await expect(view(page)).not.toBeFocused();
+	await expect(fileMenu(page)).toBeHidden();
+	await expect(file(page)).not.toBeFocused();
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Tab');
 	await expect(button(page, 'Search')).toBeFocused();
@@ -370,6 +386,9 @@ test.describe('on macOS', () => {
 	test('menus open from Tab, with keys written as macOS does', async ({ page }) => {
 		await page.keyboard.press('Tab');
 		await page.keyboard.press('Enter');
+		await expect(fileMenu(page).getByRole('menuitem')).toBeFocused();
+		await expect(fileMenu(page).locator('.keys')).toHaveText(['⌘O']);
+		await page.keyboard.press('ArrowRight');
 		await expect(item(page, 'Command Palette...')).toBeFocused();
 		await expect(menu(page).locator('.keys')).toHaveText(['⇧⌘P', '⌘B', '⌥⌘B', '⌘J']);
 	});
